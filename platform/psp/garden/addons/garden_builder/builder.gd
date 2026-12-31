@@ -40,6 +40,7 @@ const MATERIALS := {
 	"sparkle": { "texture": "sparkle", "unshaded": true, "add": true, "billboard": true },
 	"glow": { "texture": "glow", "unshaded": true, "add": true, "billboard": true },
 	"heart": { "texture": "heart", "unshaded": true, "scissor": true, "billboard": true },
+	"drop": { "texture": "drop", "unshaded": true, "scissor": true, "billboard": true },
 	"moods": { "texture": "moods", "unshaded": true, "scissor": true, "billboard": true },
 	"shadow": { "texture": "shadow", "unshaded": true, "alpha": true },
 	"faces": { "texture": "faces", "unshaded": true, "alpha": true },

@@ -466,6 +466,14 @@ def ui():
     draw.line([(96 + 13) * k, (32 + 24) * k, (96 + 13) * k, (32 + 8) * k, (96 + 25) * k, (32 + 5) * k, (96 + 25) * k, (32 + 21) * k], fill=(120, 70, 220, 255), width=3 * k)
     save("moods", np.asarray(image.resize((128, 64), Image.Resampling.LANCZOS)).astype(float))
 
+    # A drop of water that can be seen in front of white tiles, too.
+    image = Image.new("RGBA", (32 * k, 32 * k))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([2 * k, 2 * k, 30 * k, 30 * k], fill=(30, 130, 235, 255))
+    draw.ellipse([4 * k, 3 * k, 28 * k, 26 * k], fill=(80, 190, 255, 255))
+    draw.ellipse([8 * k, 6 * k, 18 * k, 14 * k], fill=(235, 250, 255, 255))
+    save("drop", np.asarray(image.resize((32, 32), Image.Resampling.LANCZOS)).astype(float))
+
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)

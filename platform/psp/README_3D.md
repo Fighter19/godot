@@ -137,3 +137,15 @@ On a console, expect lower frame rates than in the emulator, which does not imit
   is where the maximum of 2 comes from. It matches exactly as both passes use the same positions and matrices.
 - **The depth buffer** takes 272 KiB of video memory, from the first 3D frame on. It has 16 bits: keep the camera's near
   plane at 0.2 or more.
+
+## Lessons from the example's village
+
+- **Scripts need memory while they load.** Scripts that refer to each other by type are parsed together, and all their
+  syntax trees exist at the same time. 160 KB of GDScript was too much for a PSP-1000. This branch makes the nodes of the
+  tree smaller (`GDScriptParser::Rare`), which made it fit. If a game stops before its first picture, look there.
+- **Do not change packed arrays that come from a scene.** Equal values are stored once in an exported scene, so two empty
+  `PackedFloat32Array` properties can be the same array, and the scene itself stays in the cache. Assign a new array
+  or a `duplicate()` first. In the editor the bug does not show.
+- **Every font size has its own glyph texture.** Use few sizes, and measure a text in each of them at the start, while
+  there is still a large free block.
+- **Land that changes cannot have a lightmap.** Vertex colours, one directional light and ambient light look close enough.

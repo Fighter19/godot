@@ -183,7 +183,7 @@ static GDScriptParser::DataType make_native_enum_type(const StringName &p_enum_n
 	ClassDB::get_enum_constants(native_base, p_enum_name, &enum_values, true);
 
 	for (const StringName &E : enum_values) {
-		type.enum_values[E] = ClassDB::get_integer_constant(native_base, E);
+		type.enum_values.edit()[E] = ClassDB::get_integer_constant(native_base, E);
 	}
 
 	return type;
@@ -201,7 +201,7 @@ static GDScriptParser::DataType make_builtin_enum_type(const StringName &p_enum_
 	Variant::get_enumerations_for_enum(p_type, p_enum_name, &enum_values);
 
 	for (const StringName &E : enum_values) {
-		type.enum_values[E] = Variant::get_enum_value(p_type, p_enum_name, E);
+		type.enum_values.edit()[E] = Variant::get_enum_value(p_type, p_enum_name, E);
 	}
 
 	return type;
@@ -218,7 +218,7 @@ static GDScriptParser::DataType make_global_enum_type(const StringName &p_enum_n
 	HashMap<StringName, int64_t> enum_values;
 	CoreConstants::get_enum_values(type.native_type, &enum_values);
 	for (const KeyValue<StringName, int64_t> &element : enum_values) {
-		type.enum_values[element.key] = element.value;
+		type.enum_values.edit()[element.key] = element.value;
 	}
 
 	return type;
@@ -1206,7 +1206,7 @@ void GDScriptAnalyzer::resolve_class_member(GDScriptParser::ClassNode *p_class, 
 						element.resolved = true;
 					}
 
-					enum_type.enum_values[element.identifier->name] = element.value;
+					enum_type.enum_values.edit()[element.identifier->name] = element.value;
 					dictionary[String(element.identifier->name)] = element.value;
 
 #ifdef DEBUG_ENABLED
@@ -2219,7 +2219,7 @@ void GDScriptAnalyzer::resolve_assignable(GDScriptParser::AssignableNode *p_assi
 	} else if (!is_parameter && specified_type.kind == GDScriptParser::DataType::ENUM && p_assignable->initializer == nullptr) {
 		// Warn about enum variables without default value. Unless the enum defines the "0" value, then it's fine.
 		bool has_zero_value = false;
-		for (const KeyValue<StringName, int64_t> &kv : specified_type.enum_values) {
+		for (const KeyValue<StringName, int64_t> &kv : specified_type.enum_values.get()) {
 			if (kv.value == 0) {
 				has_zero_value = true;
 				break;
@@ -2712,7 +2712,7 @@ void GDScriptAnalyzer::reduce_array(GDScriptParser::ArrayNode *p_array) {
 
 #ifdef DEBUG_ENABLED
 static bool enum_has_value(const GDScriptParser::DataType p_type, int64_t p_value) {
-	for (const KeyValue<StringName, int64_t> &E : p_type.enum_values) {
+	for (const KeyValue<StringName, int64_t> &E : p_type.enum_values.get()) {
 		if (E.value == p_value) {
 			return true;
 		}
@@ -4044,10 +4044,10 @@ void GDScriptAnalyzer::reduce_identifier_from_base(GDScriptParser::IdentifierNod
 
 	if (base.kind == GDScriptParser::DataType::ENUM) {
 		if (base.is_meta_type) {
-			if (base.enum_values.has(name)) {
+			if (base.enum_values.get().has(name)) {
 				p_identifier->type_constraint = type_from_metatype(base);
 				p_identifier->is_constant = true;
-				p_identifier->reduced_value = base.enum_values[name];
+				p_identifier->reduced_value = base.enum_values.get()[name];
 				return;
 			}
 

@@ -170,7 +170,11 @@ func load_game() -> bool:
 	if data.has("village"):
 		life.from_data(data.village)
 	else:
+		# From before there was a village. Everybody moves in.
 		life.start()
+		area = "isle"
+		for pet: Dictionary in data.pets:
+			pet.area = "isle"
 	farewells = data.get("farewells", [])
 	pets.clear()
 	for saved: Dictionary in data.pets:

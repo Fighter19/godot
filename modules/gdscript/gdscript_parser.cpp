@@ -4856,7 +4856,7 @@ bool GDScriptParser::_export_annotations(AnnotationNode *p_annotation, Node *p_t
 
 					String enum_hint_string;
 					bool first = true;
-					for (const KeyValue<StringName, int64_t> &E : export_type.enum_values) {
+					for (const KeyValue<StringName, int64_t> &E : export_type.enum_values.get()) {
 						if (first) {
 							first = false;
 						} else {
@@ -4933,7 +4933,7 @@ bool GDScriptParser::_export_annotations(AnnotationNode *p_annotation, Node *p_t
 
 						String enum_hint_string;
 						bool first = true;
-						for (const KeyValue<StringName, int64_t> &E : export_type.enum_values) {
+						for (const KeyValue<StringName, int64_t> &E : export_type.enum_values.get()) {
 							if (first) {
 								first = false;
 							} else {

@@ -3158,8 +3158,8 @@ static bool _guess_expecting_callable(GDScriptParser::CompletionContext &p_conte
 		GDScriptCompletionIdentifier ci;
 		if (_guess_expression_type(p_context, call_node->callee, ci)) {
 			if (ci.type.kind == GDScriptParser::DataType::BUILTIN && ci.type.builtin_type == Variant::CALLABLE) {
-				if (p_context.call.argument >= 0 && p_context.call.argument < ci.type.method_info.arguments.size()) {
-					return ci.type.method_info.arguments.get(p_context.call.argument).type == Variant::CALLABLE;
+				if (p_context.call.argument >= 0 && p_context.call.argument < ci.type.method_info.get().arguments.size()) {
+					return ci.type.method_info.get().arguments.get(p_context.call.argument).type == Variant::CALLABLE;
 				}
 			}
 		}
@@ -4392,7 +4392,7 @@ static Error _lookup_symbol_from_base(const GDScriptParser::DataType &p_base, co
 			} break;
 			case GDScriptParser::DataType::ENUM: {
 				if (base_type.is_meta_type) {
-					if (base_type.enum_values.has(p_symbol)) {
+					if (base_type.enum_values.get().has(p_symbol)) {
 						String doc_type_name;
 						String doc_enum_name;
 						GDScriptDocGen::doctype_from_datatype(GDScriptAnalyzer::type_from_metatype(base_type), doc_type_name, doc_enum_name);

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dytowvcmjulje"]
+
+[ext_resource type="Texture2D" uid="uid://yb3ie3onqq5y" path="res://textures/drop.png" id="1_wfkuo"]
+
+[resource]
+resource_name = "drop"
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_wfkuo")
+billboard_mode = 1
+billboard_keep_scale = true

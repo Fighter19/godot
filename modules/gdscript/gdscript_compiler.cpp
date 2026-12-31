@@ -2902,7 +2902,7 @@ Error GDScriptCompiler::_prepare_compilation(GDScript *p_script, const GDScriptP
 
 						String enum_hint_string;
 						bool first = true;
-						for (const KeyValue<StringName, int64_t> &E : variable_type.enum_values) {
+						for (const KeyValue<StringName, int64_t> &E : variable_type.enum_values.get()) {
 							if (first) {
 								first = false;
 							} else {

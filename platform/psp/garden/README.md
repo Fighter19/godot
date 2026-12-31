@@ -3,12 +3,14 @@
 A small pet game that shows how to make a 3D game for the PSP with this port: baked lightmaps, loading behind
 an effect, and the cache for unused assets. See [3D games on the PSP](../README_3D.md) for the engine's side.
 
-You look after Puddlings, babies made of a drop of water. They have moods, get hungry and dirty, and learn to swim.
+You look after Puddlings, creatures made of a drop of water, and watch what becomes of them. There is nothing to win.
+They found a village on an island that grows out of the sea.
 
 | Area | What is there |
 | --- | --- |
+| Sprout Isle | The village. Its land is made by those who live there |
 | Aqua Meadow | Green hills, wind turbines and a waterfall that fills a pool |
-| Splash Park | A big pool, a mushroom fountain and a water slide for you and your pets |
+| Splash Park | A big pool, a mushroom fountain, a water slide and a water gun |
 | Aurora Hollow | Night, glowing mushrooms, a lake and a hot spring |
 | Bubble Shop | Food, soap, toys, hats and eggs |
 
@@ -18,21 +20,45 @@ You look after Puddlings, babies made of a drop of water. They have moods, get h
 | --- | --- | --- |
 | D-pad, nub | Arrow keys, WASD | Walk |
 | L / R | Q / R | Turn the camera |
-| Cross | Space | Pick up, put down, teleport, slide, talk |
+| Cross | Space | Use what is in front of you, pick up the young, talk to the grown ones |
 | Circle | F | Stroke, back |
+| Triangle | Tab | Talk, or look at everybody if nobody is close |
 | Square | E | Bag |
-| Triangle | Tab | How your pets are |
+| Select | B | Build, on the island |
 | Start | H | Help |
 
 ## How it plays
 
-- **Bathing:** put a pet into any pool, or let it jump in by itself. Water washes it, soap does it at once.
-- **Swimming** has five levels. A beginner flails on the spot, later it paddles, and in the end it swims laps lying flat.
-  It learns by being in the water, faster while you stand next to it and with a swim ring. Each new level earns coins.
-  From level 2 on, pets take the slide on their own.
-- **Coins** lie around in all gardens.
-- **The teleporter** takes you, and the pet in your arms, to another area.
-- The game saves at each trip and once per minute.
+- **Land:** creatures wander to the shore and raise land from the sea. What somebody ate decides which: berries make
+  meadows, melons beaches, glowcaps glowing groves, peppers warm rocks and cake cotton hills. Every kind of land grows
+  another food and another material, which feed the village and its buildings.
+- **Building:** you can only make benches, lamps and flower beds. For anything else you mark a place, and those who
+  build do the rest. You can lend a hand. The village also plans on its own.
+- **Growing up:** droplet, trickle, stream, river. A trickle looks for somebody to learn from who has no junior yet, and
+  fills a gap in the village otherwise. Roles are gardener, builder, cook, cleaner, crafter and carer.
+- **Hobbies** depend on what stands nearby. Play the piano, carve or look at the stars next to somebody, and they may
+  take it up. Artists leave statues, and inspire others.
+- **Moods** hover as weather above their heads. Who feels bad works less, throws tantrums or stays alone.
+- **Goals and fears:** everybody has one of each. Living with a fear all the time makes anxious, then depressed.
+- **Upbringing** stays. Warmth in the first days makes steady adults. Neglected ones hide in a single habit.
+- **Minds:** some are autistic or have ADHD, which is inborn. Trauma comes from what happened, borderline and
+  narcissistic traits from temperament and upbringing together. They come with strengths, with needs, and with a note
+  about what helps, which you see once you know somebody. Several of them can get better.
+- **Talking:** ask how they are, about their dreams and about the others. Triangle, then *(Look closer)*, shows their
+  needs, life and friends.
+- **Trading:** the best presents are not sold. Pebbles lie under things you collect. Somebody will want one.
+  A pearl gives the courage to confess a crush, tools unlock skills.
+- **Farewells:** old ones die at some point. Those who knew them gather and speak, and mention them later.
+- **Leaving:** time stands still while the game is off, and everybody is fed and glad when you return after some hours.
+  There is no way to lose the village.
+- **The water gun** in the Splash Park shows who somebody is.
+- **Swimming** has five levels, learned in any pool, faster while you stand next to it. From level 2 on they take the slide.
+
+### How they talk
+
+Puddlings have no gender, and the texts use neither gendered words nor made-up pronouns. Instead it is part of how they
+speak: "this drop" is oneself, others are called by name, by what they do or "that drop", and you are the Tall One.
+Feelings are weather. The dead "went back to the rain". Keep to this in `scripts/talk.gd` when you add lines.
 
 ## Running it
 
@@ -46,6 +72,9 @@ python3 platform/psp/package.py platform/psp/garden path/to/godot_editor --3d
 
 | File | Shows |
 | --- | --- |
+| `scripts/life.gd` | The village as pure data: needs, roles, relationships, land. It knows nothing about the screen |
+| `scripts/isle.gd` | Ground that is rebuilt while the game runs, a piece per frame, and day and night |
+| `scripts/talk.gd` | Everything they say |
 | `scripts/main.gd`, `travel()` | The trip: the pad shakes and glows until the next area is in memory |
 | `scripts/loader.gd` | Loading a scene one file per frame |
 | `scripts/area.gd` | Walking on terrain without physics |
@@ -54,6 +83,18 @@ python3 platform/psp/package.py platform/psp/garden path/to/godot_editor --3d
 | `scripts/hud.gd` | A user interface that is one draw function |
 | `addons/garden_builder/` | Builds all levels and bakes their lightmaps |
 | `tools/` | Python scripts that draw the textures and synthesize the sounds |
+
+### Trying out the simulation
+
+`scripts/life.gd` runs without the game. This plays 60 days in a second, with how much the player cares (0 to 1) and a
+seed, and prints what became of the village:
+
+```bash
+godot --headless --path platform/psp/garden -s tools/simulate.gd -- 60 1.0 7
+```
+
+Use several seeds when you change numbers. In 24 villages, the average mood was 86 to 94 with full care, 64 to 90 with
+some, and 34 to 62 with none.
 
 ### The trip between areas
 

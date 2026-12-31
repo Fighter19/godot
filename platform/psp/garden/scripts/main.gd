@@ -70,7 +70,7 @@ func _ready() -> void:
 	for model: String in ["pet_body", "pet_head", "pet_face", "pet_leaf", "pet_arm", "pet_foot", "egg", "shadow", "float_ring",
 			"hat", "crown", "ball", "berry", "melon", "cake", "glowcap", "pepper", "soap", "coin", "quad"]:
 		_common.append(load("res://models/%s.res" % model))
-	for material: String in ["skin", "faces", "moods"]:
+	for material: String in ["skin", "faces", "moods", "drop"]:
 		_common.append(load("res://materials/%s.tres" % material))
 	# The first area loads behind a white screen.
 	var loader := GardenLoader.new("res://areas/%s.tscn" % Game.area)
@@ -321,6 +321,10 @@ func _live(delta: float) -> void:
 	if life.day() != _today:
 		if _today:
 			life.new_day()
+			# Whoever was left somewhere has found the way home.
+			for data in life.people:
+				if data.area != Game.area and data.egg <= 0.0:
+					data.area = "isle"
 		_today = life.day()
 	for data in life.people:
 		if data.area == Game.area and not player.held and not pets.any(func(p: Puddling) -> bool: return p.data == data):
@@ -427,6 +431,8 @@ func hint() -> String:
 		return "X: Climb up to the slide"
 	if _at_keeper():
 		return "X: Shop"
+	if _at_gun():
+		return "X: Water gun"
 	var pet := nearest_pet()
 	if pet:
 		if pet.state == Puddling.State.EGG:
@@ -434,8 +440,6 @@ func hint() -> String:
 		if pet.data.stage < 2:
 			return "X: Pick up %s   O: Stroke   Triangle: Talk" % pet.data.name
 		return "X: Talk to %s   O: Stroke" % pet.data.name
-	if _at_gun():
-		return "X: Water gun"
 	return _tile_hint()
 
 
@@ -449,7 +453,7 @@ func act() -> void:
 	elif _at_keeper():
 		open_shop()
 	else:
-		var pet := nearest_pet()
+		var pet := nearest_pet() if not _at_gun() else null
 		if pet and pet.is_free():
 			if pet.data.stage >= 2:
 				talk_to(pet)
@@ -891,10 +895,10 @@ func _aim(delta: float) -> void:
 	_gun.rotation.y = _gun_yaw
 	_gun.get_child(0).rotation.x = -_gun_pitch
 	var way := Vector3(sin(_gun_yaw), 0, cos(_gun_yaw))
-	player.position = GUN_AT - way * 0.75
+	player.position = GUN_AT - way * 0.75 + Vector3(way.z, 0, -way.x) * 0.3
 	player.turn_to(_gun_yaw)
 	player.move(Vector2.ZERO, 0.0, delta)
-	_camera_yaw = lerp_angle(_camera_yaw, _gun_yaw + PI, minf(delta * 6.0, 1.0))
+	_camera_yaw = lerp_angle(_camera_yaw, _gun_yaw + PI + 0.45, minf(delta * 6.0, 1.0))
 	if Input.is_action_just_pressed("stroke"):
 		mode = Mode.PLAY
 		return
@@ -902,7 +906,8 @@ func _aim(delta: float) -> void:
 		return
 	var from := GUN_AT + Vector3.UP * 0.85 + way * 0.7
 	var speed := (way * cos(_gun_pitch) + Vector3.UP * sin(_gun_pitch)) * 8.0
-	effects.stream("drop", from, speed, 1.6, 0.16)
+	if fmod(_clock, 0.04) < delta:
+		effects.stream("drop", from, speed, 0.95, 0.2)
 	if fmod(_clock, 0.35) < delta:
 		Game.play("splash", 1.8, -12.0)
 	for i in range(1, 16):

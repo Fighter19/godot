@@ -2,7 +2,7 @@ class_name GardenEffects
 extends Node3D
 ## Small billboards: bubbles, sparkles, hearts, drops. One MultiMesh for each kind.
 
-const LIMIT := 26
+const LIMIT := 40
 
 class Kind:
 	var node := MultiMeshInstance3D.new()
@@ -19,7 +19,7 @@ func _ready() -> void:
 	_add_kind("bubble", Vector3(0, 0.15, 0))
 	_add_kind("sparkle", Vector3(0, -0.4, 0))
 	_add_kind("heart", Vector3(0, 0.3, 0))
-	_add_kind("drop", Vector3(0, -6.0, 0), "bubble")
+	_add_kind("drop", Vector3(0, -6.0, 0))
 
 
 func _add_kind(name: String, gravity: Vector3, material := name) -> void:

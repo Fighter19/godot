@@ -56,6 +56,9 @@ var _repeat := 0.0
 
 
 func _init() -> void:
+	# Every size has its own sheet of glyphs. Claim them while memory is in one piece, and use no other sizes.
+	for size: int in [12, 13, 14, 18]:
+		_font.get_string_size("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", HORIZONTAL_ALIGNMENT_LEFT, -1, size)
 	_page.size = Vector2(WIDTH, HEIGHT)
 	_page.draw.connect(_draw_page)
 	add_child(_page)
@@ -209,9 +212,9 @@ func _draw_page() -> void:
 	var coins := str(Game.coins)
 	var width := 40.0 + _font.get_string_size(coins, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	_page.draw_style_box(_panel, Rect2(WIDTH - width - 8, 8, width, 26))
-	_icon(8, Vector2(WIDTH - width - 4, 11), 20)
+	_icon(8, Vector2(WIDTH - width - 4, 12), 20)
 	_text(Vector2(WIDTH - width + 20, 26), coins, 14)
-	if clock:
+	if clock and not is_open():
 		_page.draw_style_box(_panel, Rect2(8, 8, 118, 26))
 		_text(Vector2(20, 26), clock, 13)
 
@@ -223,7 +226,7 @@ func _draw_page() -> void:
 		var lines := _wrap(_whisper, 330, 12)
 		var top := HEIGHT - (56.0 if hint else 22.0) - lines.size() * 15
 		_page.draw_style_box(_dark, Rect2(60, top, 360, lines.size() * 15 + 12))
-		_text(Vector2(8 + 60, top - 3), _whisperer.name, 11, Color(_whisperer.color).lightened(0.4))
+		_text(Vector2(8 + 60, top - 3), _whisperer.name, 12, Color(_whisperer.color).lightened(0.4))
 		for i in lines.size():
 			_text(Vector2(74, top + 17 + i * 15), lines[i], 12)
 	if hint:
@@ -272,13 +275,13 @@ func _draw_talk() -> void:
 	var top := HEIGHT - height - 8
 	_page.draw_style_box(_panel, Rect2(10, top, 460, height))
 	_page.draw_circle(Vector2(30, top + 16), 7, Color(_speaker.color))
-	_text(Vector2(42, top + 21), _speaker.name, 15)
+	_text(Vector2(42, top + 21), _speaker.name, 14)
 	var known: String = Game.life.title(_speaker) if _speaker.has("genes") else _speaker.get("role", "")
-	_text(Vector2(46 + _font.get_string_size(_speaker.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, top + 21), known, 11, Color(0.85, 0.97, 1.0))
+	_text(Vector2(46 + _font.get_string_size(_speaker.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, top + 21), known, 12, Color(0.85, 0.97, 1.0))
 	for i in _speech.size():
 		_text(Vector2(24, top + 41 + i * 17), _speech[i])
 	if not many:
-		_text(Vector2(440, top + height - 9), "X", 11, Color(0.8, 1.0, 0.6))
+		_text(Vector2(440, top + height - 9), "X", 12, Color(0.8, 1.0, 0.6))
 		return
 	var first := clampi(selected - 2, 0, maxi(_entries.size() - 5, 0))
 	for row in rows:
@@ -305,7 +308,7 @@ func _draw_pet(pet: Dictionary) -> void:
 		_text(Vector2(110, 110), "Still an egg. Stay close and keep it warm.")
 		_bar(Vector2(110, 130), "Hatching", pet.egg / Puddling.HATCH_SECONDS, Color(1, 0.8, 0.3))
 	elif _sheet == 0:
-		_text(Vector2(110, 86), "%s, %d days old. Inside: %s." % [Game.life.STAGES[pet.stage], int(pet.age), GardenTalk.weather(pet)], 11, Color(0.85, 0.97, 1.0))
+		_text(Vector2(110, 86), "%s, %d days old. Inside: %s." % [Game.life.STAGES[pet.stage], int(pet.age), GardenTalk.weather(pet)], 12, Color(0.85, 0.97, 1.0))
 		_bar(Vector2(110, 94), "Mood", pet.mood / 100.0, Color(1, 0.45, 0.65))
 		_bar(Vector2(110, 111), "Tummy", pet.food / 100.0, Color(1, 0.65, 0.2))
 		_bar(Vector2(110, 128), "Clean", pet.clean / 100.0, Color(0.5, 0.95, 1))
@@ -319,7 +322,7 @@ func _draw_pet(pet: Dictionary) -> void:
 		_draw_life(pet)
 	else:
 		_draw_circle_of_friends(pet)
-	_text(Vector2(110, 238), "%d of %d   Up / Down: next   Left / Right: more" % [selected + 1, _pets.size()], 11)
+	_text(Vector2(110, 238), "%d of %d   Up / Down: next   Left / Right: more" % [selected + 1, _pets.size()], 12)
 
 
 ## Some things one only learns about friends.
@@ -341,10 +344,10 @@ func _draw_life(pet: Dictionary) -> void:
 			lines.append("There is more to know about %s." % pet.name)
 			break
 		var info: Dictionary = life.MINDS[mind]
-		for line in _wrap("%s. %s Helps: %s" % [info.name, info.about, info.helps], 262, 11):
+		for line in _wrap("%s. %s Helps: %s" % [info.name, info.about, info.helps], 262, 12):
 			lines.append(line)
 	for i in mini(lines.size(), 9):
-		_text(Vector2(110, 88 + i * 16), lines[i], 12 if i < 6 else 11)
+		_text(Vector2(110, 88 + i * 16), lines[i], 12)
 
 
 func _draw_circle_of_friends(pet: Dictionary) -> void:
@@ -366,7 +369,7 @@ func _draw_circle_of_friends(pet: Dictionary) -> void:
 	if feats.is_empty():
 		feats = ["A life still to be written"]
 	for i in feats.size():
-		_text(Vector2(118, 182 + i * 15), "%s" % feats[i], 11, Color.WHITE, 262)
+		_text(Vector2(118, 182 + i * 15), "%s" % feats[i], 12, Color.WHITE, 262)
 
 
 func _draw_loading() -> void:

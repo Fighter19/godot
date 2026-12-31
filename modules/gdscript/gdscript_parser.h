@@ -98,6 +98,43 @@ public:
 	struct VariableNode;
 	struct WhileNode;
 
+	// Something only few of the many nodes of a syntax tree have. Costs a single pointer for the others.
+	template <typename T>
+	class Rare {
+		T *value = nullptr;
+
+	public:
+		const T &get() const {
+			static const T empty;
+			return value ? *value : empty;
+		}
+		T &edit() {
+			if (!value) {
+				value = memnew(T);
+			}
+			return *value;
+		}
+		void operator=(const T &p_value) { edit() = p_value; }
+		void operator=(const Rare &p_other) {
+			if (this == &p_other) {
+				return;
+			}
+			if (p_other.value) {
+				edit() = *p_other.value;
+			} else if (value) {
+				memdelete(value);
+				value = nullptr;
+			}
+		}
+		Rare() {}
+		Rare(const Rare &p_other) { *this = p_other; }
+		~Rare() {
+			if (value) {
+				memdelete(value);
+			}
+		}
+	};
+
 	class DataType {
 	public:
 		Vector<DataType> container_element_types;
@@ -135,8 +172,8 @@ public:
 		String script_path;
 		ClassNode *class_type = nullptr;
 
-		MethodInfo method_info; // For callable/signals.
-		HashMap<StringName, int64_t> enum_values; // For enums.
+		Rare<MethodInfo> method_info; // For callable/signals.
+		Rare<HashMap<StringName, int64_t>> enum_values; // For enums.
 
 		_FORCE_INLINE_ bool is_set() const { return kind != RESOLVING && kind != UNRESOLVED; }
 		_FORCE_INLINE_ bool is_resolving() const { return kind == RESOLVING; }

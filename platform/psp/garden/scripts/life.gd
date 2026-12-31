@@ -140,8 +140,9 @@ func new_person(index: int, parents: Array = []) -> Dictionary:
 ## Fills in what older save files lack.
 func complete(saved: Dictionary) -> Dictionary:
 	var person := new_person(people.size())
-	person.merge(saved, true)
-	person.stage = int(person.stage)
+	for key: String in saved:
+		# JSON knows no integers.
+		person[key] = int(saved[key]) if person.get(key) is int else saved[key]
 	return person
 
 
@@ -1092,6 +1093,8 @@ func new_day() -> void:
 	for p in people.duplicate():
 		if not awake(p):
 			continue
+		if p.stage >= 1 and not p.role:
+			_find_role(p)
 		_make_offer(p)
 		var partner := find(p.partner) if p.partner else {}
 		if not partner.is_empty() and p.id < partner.id and p.age < STAGE_DAYS[3] and randf() < 0.14:
