@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://4uskhu5mgedk"]
+
+[resource]
+resource_name = "cream"
+diffuse_mode = 1
+albedo_color = Color(1, 0.92, 0.78, 1)
+metallic_specular = 0.0

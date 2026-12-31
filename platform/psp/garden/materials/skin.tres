@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dh8gnwmu6oaag"]
+
+[ext_resource type="Texture2D" uid="uid://c5mgr4u8i0ul7" path="res://textures/skin.png" id="1_bdscc"]
+
+[resource]
+resource_name = "skin"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_bdscc")
+metallic_specular = 0.0

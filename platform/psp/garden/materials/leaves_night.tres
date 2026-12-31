@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dq0v3nv2xvmve"]
+
+[ext_resource type="Texture2D" uid="uid://dqgisdl37nwjy" path="res://textures/leaves_night.png" id="1_ep41w"]
+
+[resource]
+resource_name = "leaves_night"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_ep41w")
+metallic_specular = 0.0

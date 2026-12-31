@@ -50,6 +50,9 @@ public:
 		// Texels per project pixel.
 		float scale_x = 1.0f;
 		float scale_y = 1.0f;
+#ifndef _3D_DISABLED
+		LocalVector<GuTexture> layers; // Of a texture array, for lightmaps.
+#endif
 	};
 
 	struct CanvasTexture {
@@ -85,6 +88,9 @@ private:
 
 	void _free_data(Texture *p_texture);
 	bool _alloc_data(Texture *p_texture, uint32_t p_bytes, uint32_t p_clut_entries);
+#ifndef _3D_DISABLED
+	void _upload_lightmap(Texture *p_texture, const Ref<Image> &p_image);
+#endif
 	void _upload(Texture *p_texture, const Ref<Image> &p_image);
 	void _upload_dxt(Texture *p_texture, const Ref<Image> &p_image, int p_level);
 	void _update_render_target(RenderTarget *p_rt);
@@ -117,7 +123,11 @@ public:
 	virtual RID texture_allocate() override { return textures.allocate_rid(); }
 	virtual void texture_free(RID p_rid) override;
 	virtual void texture_2d_initialize(RID p_texture, const Ref<Image> &p_image) override;
+#ifndef _3D_DISABLED
+	virtual void texture_2d_layered_initialize(RID p_texture, const Vector<Ref<Image>> &p_layers, RSE::TextureLayeredType p_layered_type) override;
+#else
 	virtual void texture_2d_layered_initialize(RID p_texture, const Vector<Ref<Image>> &p_layers, RSE::TextureLayeredType p_layered_type) override { textures.initialize_rid(p_texture); }
+#endif
 	virtual void texture_3d_initialize(RID p_texture, Image::Format, int p_width, int p_height, int p_depth, bool p_mipmaps, const Vector<Ref<Image>> &p_data) override { textures.initialize_rid(p_texture); }
 	virtual void texture_external_initialize(RID p_texture, int p_width, int p_height, uint64_t p_external_buffer) override { textures.initialize_rid(p_texture); }
 	virtual void texture_drawable_initialize(RID p_texture, int p_width, int p_height, RSE::TextureDrawableFormat p_format, const Color &p_color, bool p_with_mipmaps) override { textures.initialize_rid(p_texture); }

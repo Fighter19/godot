@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://daexmhu5fn7jv"]
+
+[ext_resource type="Texture2D" uid="uid://dif16f66ya4ip" path="res://textures/tiles_blue.png" id="1_ycn0u"]
+
+[resource]
+resource_name = "tiles_blue"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_ycn0u")
+metallic_specular = 0.0

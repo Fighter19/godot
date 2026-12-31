@@ -248,7 +248,7 @@ void RenderingServerDefault::_init() {
 	RSG::canvas = memnew(RendererCanvasCull);
 	RSG::viewport = memnew(RendererViewport);
 #ifdef PSP_ENABLED
-	RenderingMethodPSP *sr = memnew(RenderingMethodPSP);
+	RenderingMethodPSP *sr = RenderingMethodPSP::create();
 #else
 	RendererSceneCull *sr = memnew(RendererSceneCull);
 #endif

@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c55jihqqu8pua"]
+
+[ext_resource type="Texture2D" uid="uid://bmp6wdc50qfn3" path="res://textures/foam.png" id="1_fwweu"]
+
+[resource]
+resource_name = "foam"
+transparency = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_fwweu")

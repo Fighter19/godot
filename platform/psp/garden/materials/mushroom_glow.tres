@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://cekqn7em0r52k"]
+
+[ext_resource type="Texture2D" uid="uid://0hnr2kl37he6" path="res://textures/mushroom.png" id="1_8km18"]
+
+[resource]
+resource_name = "mushroom_glow"
+shading_mode = 0
+diffuse_mode = 1
+albedo_color = Color(0.8, 0.85, 1, 1)
+albedo_texture = ExtResource("1_8km18")

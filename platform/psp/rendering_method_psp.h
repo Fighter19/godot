@@ -33,9 +33,16 @@
 #include "servers/rendering/rendering_method.h"
 #include "servers/rendering/storage/render_scene_buffers.h"
 
-// Takes the place of RendererSceneCull, which renders 3D scenes. The PSP port has no 3D.
+// Takes the place of RendererSceneCull, which renders 3D scenes. This one does nothing, for
+// builds without 3D. SceneRendererPSP implements the parts that exist on the PSP.
 class RenderingMethodPSP : public RenderingMethod {
 public:
+#ifdef _3D_DISABLED
+	static RenderingMethodPSP *create() { return memnew(RenderingMethodPSP); }
+#else
+	static RenderingMethodPSP *create();
+#endif
+
 	virtual RID camera_allocate() override { return {}; }
 	virtual void camera_initialize(RID p_rid) override {}
 	virtual void camera_set_perspective(RID p_camera, float p_fovy_degrees, float p_z_near, float p_z_far) override {}

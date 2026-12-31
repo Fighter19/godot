@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bbmadyovtvl22"]
+
+[ext_resource type="Texture2D" uid="uid://c76a31xyj3p1l" path="res://textures/pad.png" id="1_vhlwu"]
+
+[resource]
+resource_name = "pad"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_vhlwu")
+metallic_specular = 0.0

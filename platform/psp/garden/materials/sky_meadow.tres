@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dof7tppiin6sg"]
+
+[ext_resource type="Texture2D" uid="uid://bctjb68yhtyk4" path="res://textures/sky_meadow.png" id="1_hv8x1"]
+
+[resource]
+resource_name = "sky_meadow"
+shading_mode = 0
+diffuse_mode = 1
+disable_fog = true
+albedo_texture = ExtResource("1_hv8x1")

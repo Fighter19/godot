@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://j51lqp264h15"]
+
+[ext_resource type="Texture2D" uid="uid://dasuqjgy5y1hq" path="res://textures/wood.png" id="1_01q1h"]
+
+[resource]
+resource_name = "wood"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_01q1h")
+metallic_specular = 0.0

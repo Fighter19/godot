@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bnpf46g3nev4n"]
+
+[ext_resource type="Texture2D" uid="uid://dumhsnsvvkei3" path="res://textures/glow.png" id="1_nwts5"]
+
+[resource]
+resource_name = "glow"
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_nwts5")
+billboard_mode = 1
+billboard_keep_scale = true

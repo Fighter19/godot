@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://b3mo0lugbqx6f"]
+
+[resource]
+resource_name = "aqua"
+diffuse_mode = 1
+albedo_color = Color(0.3, 0.8, 0.95, 1)
+metallic_specular = 0.0

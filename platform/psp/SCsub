@@ -18,6 +18,9 @@ psp_files = [
     "gu_context_psp.cpp",
 ]
 
+if not env["disable_3d"]:
+    psp_files += ["light_storage_psp.cpp", "scene_renderer_psp.cpp"]
+
 env_psp = env.Clone()
 env_psp.Append(
     CPPDEFINES=[

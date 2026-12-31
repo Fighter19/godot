@@ -38,6 +38,7 @@
 #include "core/debugger/script_debugger.h"
 #include "core/io/file_access.h"
 #include "core/io/marshalls.h"
+#include "core/io/resource_keep_alive.h"
 #include "core/math/geometry_2d.h"
 #include "core/math/geometry_3d.h"
 #include "core/object/class_db.h"
@@ -131,6 +132,27 @@ Ref<Resource> ResourceLoader::get_cached_ref(const String &p_path) {
 	return ResourceCache::get_ref(local_path);
 }
 
+void ResourceLoader::set_keep_unused_assets(bool p_enabled) {
+	ResourceKeepAlive::set_enabled(p_enabled);
+}
+
+bool ResourceLoader::is_keeping_unused_assets() const {
+	return ResourceKeepAlive::is_enabled();
+}
+
+void ResourceLoader::free_unused_assets() {
+	while (ResourceKeepAlive::evict_one()) {
+	}
+}
+
+Dictionary ResourceLoader::get_kept_assets_info() const {
+	Dictionary info;
+	info["count"] = ResourceKeepAlive::get_count();
+	info["hits"] = ResourceKeepAlive::get_hits();
+	info["evictions"] = ResourceKeepAlive::get_evictions();
+	return info;
+}
+
 bool ResourceLoader::exists(const String &p_path, const String &p_type_hint) {
 	return ::ResourceLoader::exists(p_path, p_type_hint);
 }
@@ -158,6 +180,10 @@ void ResourceLoader::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("remove_resource_format_loader", "format_loader"), &ResourceLoader::remove_resource_format_loader);
 	ClassDB::bind_method(D_METHOD("set_abort_on_missing_resources", "abort"), &ResourceLoader::set_abort_on_missing_resources);
 	ClassDB::bind_method(D_METHOD("get_dependencies", "path"), &ResourceLoader::get_dependencies);
+	ClassDB::bind_method(D_METHOD("set_keep_unused_assets", "enabled"), &ResourceLoader::set_keep_unused_assets);
+	ClassDB::bind_method(D_METHOD("is_keeping_unused_assets"), &ResourceLoader::is_keeping_unused_assets);
+	ClassDB::bind_method(D_METHOD("free_unused_assets"), &ResourceLoader::free_unused_assets);
+	ClassDB::bind_method(D_METHOD("get_kept_assets_info"), &ResourceLoader::get_kept_assets_info);
 	ClassDB::bind_method(D_METHOD("has_cached", "path"), &ResourceLoader::has_cached);
 	ClassDB::bind_method(D_METHOD("get_cached_ref", "path"), &ResourceLoader::get_cached_ref);
 	ClassDB::bind_method(D_METHOD("exists", "path", "type_hint"), &ResourceLoader::exists, DEFVAL(""));

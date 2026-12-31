@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://kbeajm0ulevh"]
+
+[ext_resource type="Texture2D" uid="uid://dr0golua85eve" path="res://textures/sky_park.png" id="1_yvlfq"]
+
+[resource]
+resource_name = "sky_park"
+shading_mode = 0
+diffuse_mode = 1
+disable_fog = true
+albedo_texture = ExtResource("1_yvlfq")

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://d4a4ohb7w48ya"]
+
+[ext_resource type="Texture2D" uid="uid://cu2h0q5xmx208" path="res://textures/plants.png" id="1_1jrdc"]
+
+[resource]
+resource_name = "plants_night"
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+cull_mode = 2
+shading_mode = 0
+diffuse_mode = 1
+albedo_color = Color(0.35, 0.6, 0.85, 1)
+albedo_texture = ExtResource("1_1jrdc")

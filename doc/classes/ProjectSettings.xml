@@ -2425,6 +2425,15 @@
 		<member name="memory/limits/message_queue/max_size_mb" type="int" setter="" getter="" default="32">
 			Godot uses a message queue to defer some function calls. If you run out of space on it (you will see an error), you can increase the size here.
 		</member>
+		<member name="memory/resource_cache/keep_unused_assets" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], textures, meshes, materials, scenes, fonts, sounds and lightmaps stay in memory after their last user is gone, so that loading them again takes no time. They are freed, beginning with the one that was not loaded for the longest time, when less than [member memory/resource_cache/min_free_memory_kb] is available. Enabled by default on the PSP. Has no effect in the editor.
+		</member>
+		<member name="memory/resource_cache/max_assets" type="int" setter="" getter="" default="4096">
+			The number of assets above which unused ones are freed even if there is enough memory. Only used if [member memory/resource_cache/keep_unused_assets] is enabled. [code]0[/code] means no limit.
+		</member>
+		<member name="memory/resource_cache/min_free_memory_kb" type="int" setter="" getter="" default="3072">
+			The free memory to maintain by freeing unused assets, in KiB. It is checked before each file is loaded and about twice per second. Choose a value above the size of your largest asset. Only used if [member memory/resource_cache/keep_unused_assets] is enabled.
+		</member>
 		<member name="navigation/2d/default_cell_size" type="float" setter="" getter="" default="1.0">
 			Default cell size for 2D navigation maps. See [method NavigationServer2D.map_set_cell_size].
 		</member>

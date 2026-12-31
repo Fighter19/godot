@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dhk46ddr4gqlu"]
+
+[ext_resource type="Texture2D" uid="uid://dmi8b1goch1vt" path="res://textures/rock_night.png" id="1_i03dp"]
+
+[resource]
+resource_name = "rock_night"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_i03dp")
+metallic_specular = 0.0

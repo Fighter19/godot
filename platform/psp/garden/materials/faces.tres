@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bykpuiohlxmt5"]
+
+[ext_resource type="Texture2D" uid="uid://by3ffaqd3swi6" path="res://textures/faces.png" id="1_aiapm"]
+
+[resource]
+resource_name = "faces"
+transparency = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_aiapm")

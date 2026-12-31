@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bik4pepa517qc"]
+
+[resource]
+resource_name = "yellow"
+diffuse_mode = 1
+albedo_color = Color(1, 0.85, 0.25, 1)
+metallic_specular = 0.0

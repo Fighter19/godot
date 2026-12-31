@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://o7ytbawcbiew"]
+
+[ext_resource type="Texture2D" uid="uid://c46q5aebpi08e" path="res://textures/leaves.png" id="1_kqmed"]
+
+[resource]
+resource_name = "leaves"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_kqmed")
+metallic_specular = 0.0

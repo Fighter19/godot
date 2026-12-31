@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://doxth886nnis0"]
+
+[ext_resource type="Texture2D" uid="uid://cmkujavgdkpgo" path="res://textures/grass.png" id="1_oysvd"]
+
+[resource]
+resource_name = "grass"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_oysvd")
+metallic_specular = 0.0

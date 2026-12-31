@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dqrb6lvg306kh"]
+
+[resource]
+resource_name = "red"
+diffuse_mode = 1
+albedo_color = Color(0.95, 0.25, 0.25, 1)
+metallic_specular = 0.0

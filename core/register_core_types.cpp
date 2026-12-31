@@ -341,7 +341,7 @@ void register_core_types() {
 
 	GDREGISTER_ABSTRACT_CLASS(IP);
 	GDREGISTER_CLASS(CoreBind::Geometry2D);
-#ifndef PSP_ENABLED
+#if !defined(PSP_ENABLED) || !defined(_3D_DISABLED)
 	GDREGISTER_CLASS(CoreBind::Geometry3D);
 #endif
 	GDREGISTER_CLASS(CoreBind::ResourceLoader);
@@ -363,7 +363,7 @@ void register_core_types() {
 	ip = IP::create();
 
 	_geometry_2d = memnew(CoreBind::Geometry2D);
-#ifndef PSP_ENABLED
+#if !defined(PSP_ENABLED) || !defined(_3D_DISABLED)
 	_geometry_3d = memnew(CoreBind::Geometry3D);
 #endif
 
@@ -410,7 +410,7 @@ void register_core_singletons() {
 
 	Engine::get_singleton()->add_singleton(Engine::Singleton("IP", IP::get_singleton(), "IP"));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Geometry2D", CoreBind::Geometry2D::get_singleton()));
-#ifndef PSP_ENABLED
+#if !defined(PSP_ENABLED) || !defined(_3D_DISABLED)
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Geometry3D", CoreBind::Geometry3D::get_singleton()));
 #endif
 	Engine::get_singleton()->add_singleton(Engine::Singleton("ResourceLoader", CoreBind::ResourceLoader::get_singleton()));
@@ -470,7 +470,7 @@ void unregister_core_types() {
 	memdelete(_resource_saver);
 	memdelete(_resource_loader);
 
-#ifndef PSP_ENABLED
+#if !defined(PSP_ENABLED) || !defined(_3D_DISABLED)
 	memdelete(_geometry_3d);
 #endif
 	memdelete(_geometry_2d);

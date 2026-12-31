@@ -82,6 +82,10 @@ public:
 	PackedStringArray get_dependencies(const String &p_path);
 	bool has_cached(const String &p_path);
 	Ref<Resource> get_cached_ref(const String &p_path);
+	void set_keep_unused_assets(bool p_enabled);
+	bool is_keeping_unused_assets() const;
+	void free_unused_assets();
+	Dictionary get_kept_assets_info() const;
 	bool exists(const String &p_path, const String &p_type_hint = "");
 	ResourceUID::ID get_resource_uid(const String &p_path);
 	String get_resource_type(const String &p_path);

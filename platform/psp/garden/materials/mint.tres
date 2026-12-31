@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://ddnsvjg7mqx8x"]
+
+[resource]
+resource_name = "mint"
+diffuse_mode = 1
+albedo_color = Color(0.5, 0.92, 0.82, 1)
+metallic_specular = 0.0

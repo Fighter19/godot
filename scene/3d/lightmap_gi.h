@@ -359,6 +359,9 @@ public:
 	AABB get_aabb() const override;
 
 	BakeError bake(Node *p_from_node, String p_image_data_path = "", Lightmapper::BakeStepFunc p_bake_step = nullptr, void *p_bake_userdata = nullptr);
+#ifdef TOOLS_ENABLED
+	int _bake_bind(Node *p_from_node, const String &p_image_data_path); // For scripts that build levels.
+#endif
 
 	virtual PackedStringArray get_configuration_warnings() const override;
 

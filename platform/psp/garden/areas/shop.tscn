@@ -1,0 +1,83 @@
+[gd_scene format=3 uid="uid://cpt2xcg8fqmsj"]
+
+[ext_resource type="Script" uid="uid://bfrpgm0jjldit" path="res://scripts/area.gd" id="1_c6c0k"]
+[ext_resource type="AudioStream" uid="uid://dwe6mp5g1px6" path="res://sounds/park.ogg" id="2_1vul7"]
+[ext_resource type="ArrayMesh" uid="uid://bhpkcevwlvf8w" path="res://areas/shop/room.res" id="3_1ngj6"]
+[ext_resource type="ArrayMesh" uid="uid://hukh6sc22sk5" path="res://areas/shop/furniture.res" id="4_u5cmn"]
+[ext_resource type="ArrayMesh" uid="uid://g8k52pm0mcwq" path="res://areas/shop/lamps.res" id="5_33dkl"]
+[ext_resource type="LightmapGIData" uid="uid://dr15nbgeapwg" path="res://areas/shop/lightmap.lmbake" id="6_m4rkr"]
+
+[sub_resource type="Environment" id="Environment_38h6p"]
+background_mode = 1
+background_color = Color(0.8, 0.94, 1, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.92, 1, 1)
+ambient_light_energy = 0.35
+fog_mode = 1
+fog_light_color = Color(0.8, 0.94, 1, 1)
+fog_density = 1.0
+fog_sky_affect = 0.0
+fog_depth_begin = 12.0
+fog_depth_end = 60.0
+
+[node name="Shop" type="Node3D" unique_id=1109382489]
+script = ExtResource("1_c6c0k")
+title = "Bubble Shop"
+music = ExtResource("2_1vul7")
+spawn = Vector3(0, 0, 1.6)
+pad = Vector3(0, 0, 3.6)
+limit = 4.3
+heights = PackedFloat32Array()
+pools = PackedFloat32Array()
+blockers = PackedFloat32Array(0, -2.9, 1.5, 1.6, -2.6, 0.9, -1.6, -2.6, 0.9, -4, 0.2, 0.7, 4, 0.2, 0.7, -3.5, 2.2, 0.7, 3.5, 2.2, 0.7)
+slide = PackedVector3Array()
+stands = PackedVector3Array(-4, 1, 0.2, 4, 1, 0.2, -3.5, 1, 2.2, 3.5, 1, 2.2, -3.9, 1, -1.7, 3.9, 1, -1.7)
+keeper = Vector3(0, 0, -3.7)
+
+[node name="Static" type="Node3D" parent="." unique_id=246179050]
+
+[node name="Room" type="MeshInstance3D" parent="Static" unique_id=1703578327]
+mesh = ExtResource("3_1ngj6")
+
+[node name="Furniture" type="MeshInstance3D" parent="Static" unique_id=423111256]
+mesh = ExtResource("4_u5cmn")
+
+[node name="Light1" type="OmniLight3D" parent="." unique_id=917763107]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1499999, -0.5)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.5
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 7.5
+
+[node name="Light2" type="OmniLight3D" parent="." unique_id=2144139752]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.9, 2.55, 1.4)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.5
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 7.5
+
+[node name="Light3" type="OmniLight3D" parent="." unique_id=1396975304]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9, 2.55, 1.4)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.5
+light_specular = 0.0
+light_bake_mode = 1
+omni_range = 7.5
+
+[node name="Lamps" type="MeshInstance3D" parent="." unique_id=1198985551]
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("5_33dkl")
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=1322903175]
+environment = SubResource("Environment_38h6p")
+
+[node name="LightmapGI" type="LightmapGI" parent="." unique_id=1253556005]
+interior = true
+max_texture_size = 2048
+environment_mode = 3
+environment_custom_color = Color(0.8, 0.92, 1, 1)
+environment_custom_energy = 0.35
+light_data = ExtResource("6_m4rkr")

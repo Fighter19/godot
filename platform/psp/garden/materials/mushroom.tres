@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dxpm2hper27i6"]
+
+[ext_resource type="Texture2D" uid="uid://0hnr2kl37he6" path="res://textures/mushroom.png" id="1_e0mbt"]
+
+[resource]
+resource_name = "mushroom"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_e0mbt")
+metallic_specular = 0.0

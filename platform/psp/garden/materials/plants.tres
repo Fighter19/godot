@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://b80i6sd022kuf"]
+
+[ext_resource type="Texture2D" uid="uid://cu2h0q5xmx208" path="res://textures/plants.png" id="1_i54iv"]
+
+[resource]
+resource_name = "plants"
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+cull_mode = 2
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_i54iv")

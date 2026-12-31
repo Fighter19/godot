@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bk8cwi0pb2stx"]
+
+[ext_resource type="Texture2D" uid="uid://bgly1jwpa567i" path="res://textures/bubble.png" id="1_kq3ec"]
+
+[resource]
+resource_name = "bubble"
+transparency = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_kq3ec")
+billboard_mode = 1
+billboard_keep_scale = true

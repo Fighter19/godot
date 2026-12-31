@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bw5bs5nll8u36"]
+
+[ext_resource type="Texture2D" uid="uid://crrlf37ne8fef" path="res://textures/stripes_blue.png" id="1_cxxjc"]
+
+[resource]
+resource_name = "stripes_blue"
+cull_mode = 2
+diffuse_mode = 1
+albedo_texture = ExtResource("1_cxxjc")
+metallic_specular = 0.0

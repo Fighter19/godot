@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://cepwhomqyq4t7"]
+
+[ext_resource type="Texture2D" uid="uid://c1lh0uf3in0xb" path="res://textures/sparkle.png" id="1_cxd1m"]
+
+[resource]
+resource_name = "sparkle"
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_cxd1m")
+billboard_mode = 1
+billboard_keep_scale = true

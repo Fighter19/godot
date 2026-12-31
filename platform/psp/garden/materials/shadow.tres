@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dhxq8takpq3kw"]
+
+[ext_resource type="Texture2D" uid="uid://bh0rnip3y6w7n" path="res://textures/shadow.png" id="1_ol8ey"]
+
+[resource]
+resource_name = "shadow"
+transparency = 1
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_ol8ey")

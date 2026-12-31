@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dcy442smelwv0"]
+
+[ext_resource type="Texture2D" uid="uid://b2hbdqlev5x7c" path="res://textures/rock.png" id="1_xcelk"]
+
+[resource]
+resource_name = "rock"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_xcelk")
+metallic_specular = 0.0

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c7yelp3ou7f30"]
+
+[ext_resource type="Texture2D" uid="uid://bkmdp5lo36iw1" path="res://textures/heart.png" id="1_8fx8u"]
+
+[resource]
+resource_name = "heart"
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_8fx8u")
+billboard_mode = 1
+billboard_keep_scale = true

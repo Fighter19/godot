@@ -138,10 +138,18 @@ private:
 	uint32_t last_vertices = 0;
 	uint64_t wait_usec = 0;
 
+#ifndef _3D_DISABLED
+	void *depth_buffer = nullptr;
+	bool depth_buffer_failed = false;
+#endif
+
 	void _start_list();
+	static void _send_blend(BlendMode p_blend);
+	static void _send_texture(const GuTexture *p_texture);
+	void _release_pending();
 	void _apply_state();
 	void _apply_target();
-	void _check_list_space();
+	bool _check_list_space();
 	void _next_chunk();
 	void _wait_and_present();
 
@@ -171,6 +179,22 @@ public:
 	GuVertex *add_vertices(int p_prim, uint32_t p_count, const State &p_state);
 	void flush();
 
+#ifndef _3D_DISABLED
+	// Between these, sceGu*() may be called directly. Add no 2D vertices in there.
+	bool begin_3d(const Rect2i &p_viewport);
+	void end_3d();
+	// Call before each draw. True if the list was restarted.
+	bool reserve_list() { return _check_list_space(); }
+	void send_blend(BlendMode p_blend) { _send_blend(p_blend); }
+	void send_texture(const GuTexture *p_texture) { _send_texture(p_texture); }
+	void count_draw(uint32_t p_vertices) {
+		stat_batches++;
+		stat_vertices += p_vertices;
+	}
+#endif
+
+	// memalign() that frees unused assets when there is no memory left.
+	void *allocate(uint32_t p_size);
 	// Frees memory (from memalign) once the GE can't be reading it any more.
 	void free_deferred(void *p_memory);
 	void write_back(const void *p_memory, uint32_t p_size);

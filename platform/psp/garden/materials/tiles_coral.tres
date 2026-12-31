@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://mjm2vg71dxap"]
+
+[ext_resource type="Texture2D" uid="uid://dj1cicl8wvh5o" path="res://textures/tiles_coral.png" id="1_7onel"]
+
+[resource]
+resource_name = "tiles_coral"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_7onel")
+metallic_specular = 0.0

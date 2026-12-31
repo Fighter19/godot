@@ -33,6 +33,12 @@
 				[b]Note:[/b] If you use [method Resource.take_over_path], this method will return [code]true[/code] for the taken path even if the resource wasn't saved (i.e. exists only in resource cache).
 			</description>
 		</method>
+		<method name="free_unused_assets">
+			<return type="void" />
+			<description>
+				Frees all assets that are only held because of [member ProjectSettings.memory/resource_cache/keep_unused_assets]. Assets that something uses are not affected.
+			</description>
+		</method>
 		<method name="get_cached_ref">
 			<return type="Resource" />
 			<param index="0" name="path" type="String" />
@@ -55,6 +61,12 @@
 					else:
 						print(dependency) # Prints the path.
 				[/codeblock]
+			</description>
+		</method>
+		<method name="get_kept_assets_info" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Returns statistics about [member ProjectSettings.memory/resource_cache/keep_unused_assets]: [code]count[/code] is the number of assets it holds on to, including those in use, [code]hits[/code] the number of loads that needed no file access, and [code]evictions[/code] the number of assets that were freed because memory got short.
 			</description>
 		</method>
 		<method name="get_recognized_extensions_for_type">
@@ -84,6 +96,12 @@
 			<description>
 				Returns whether a cached resource is available for the given [param path].
 				Once a resource has been loaded by the engine, it is cached in memory for faster access, and future calls to the [method load] method will use the cached version. The cached resource can be overridden by using [method Resource.take_over_path] on a new resource for that same path.
+			</description>
+		</method>
+		<method name="is_keeping_unused_assets" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if loaded assets are kept in memory after their last use. See [method set_keep_unused_assets].
 			</description>
 		</method>
 		<method name="list_directory">
@@ -149,6 +167,13 @@
 			<param index="0" name="format_loader" type="ResourceFormatLoader" />
 			<description>
 				Unregisters the given [ResourceFormatLoader].
+			</description>
+		</method>
+		<method name="set_keep_unused_assets">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Overrides [member ProjectSettings.memory/resource_cache/keep_unused_assets] while the project is running. Disabling it frees all unused assets.
 			</description>
 		</method>
 		<method name="set_abort_on_missing_resources">

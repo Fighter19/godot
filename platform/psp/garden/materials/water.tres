@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://hv4y5au2x05r"]
+
+[ext_resource type="Texture2D" uid="uid://plms6b7vmyd7" path="res://textures/water.png" id="1_6gfwt"]
+
+[resource]
+resource_name = "water"
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_6gfwt")

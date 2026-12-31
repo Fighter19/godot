@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c1gc4su6pqkf1"]
+
+[ext_resource type="Texture2D" uid="uid://b3e50phxc3lm8" path="res://textures/waterfall.png" id="1_pmnow"]
+
+[resource]
+resource_name = "waterfall"
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_pmnow")

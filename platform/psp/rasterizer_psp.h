@@ -32,6 +32,8 @@
 
 #include "gu_context_psp.h"
 
+#include "light_storage_psp.h"
+
 #include "servers/rendering/dummy/rasterizer_dummy.h"
 #include "servers/rendering/dummy/storage/material_storage.h"
 #include "servers/rendering/dummy/storage/mesh_storage.h"
@@ -39,12 +41,56 @@
 
 // There are no shaders on the GE. Only the blend mode is taken out of canvas item shaders.
 class MaterialStoragePSP : public RendererDummy::MaterialStorage {
+public:
+	// All that can be done without shaders.
+	struct Shader {
+		GuContext::BlendMode blend = GuContext::BLEND_MIX;
+#ifndef _3D_DISABLED
+		bool unshaded = false;
+		bool alpha = false;
+		bool alpha_scissor = false;
+		bool vertex_color = false;
+		bool emission = false;
+		bool nearest = false;
+		bool no_fog = false;
+		bool no_depth_test = false;
+		bool depth_draw_always = false;
+		bool depth_draw_never = false;
+		uint8_t billboard = 0; // 1: all axes, 2: Y only.
+		RSE::CullMode cull = RSE::CULL_MODE_BACK;
+#endif
+	};
+
+	struct Material {
+		RID shader;
+#ifndef _3D_DISABLED
+		RID texture;
+		RID next_pass;
+		Color albedo = Color(1, 1, 1, 1);
+		Color emission = Color(0, 0, 0, 1);
+		float emission_energy = 1.0f;
+		float alpha_scissor = 0.5f;
+		float uv_scale[2] = { 1.0f, 1.0f };
+		float uv_offset[2] = { 0.0f, 0.0f };
+		int priority = 0;
+#endif
+	};
+
+private:
 	static MaterialStoragePSP *psp_singleton;
 
-	HashMap<RID, GuContext::BlendMode> shader_blend;
-	HashMap<RID, RID> material_shader;
+	HashMap<RID, Shader> shaders;
+	HashMap<RID, Material> materials;
 
 public:
+#ifndef _3D_DISABLED
+	const Shader *get_shader(RID p_rid) const { return shaders.getptr(p_rid); }
+	const Material *get_material(RID p_rid) const { return materials.getptr(p_rid); }
+	virtual void material_set_param(RID p_material, const StringName &p_param, const Variant &p_value) override;
+	virtual void material_set_render_priority(RID p_material, int p_priority) override { materials[p_material].priority = p_priority; }
+	virtual void material_set_next_pass(RID p_material, RID p_next_material) override { materials[p_material].next_pass = p_next_material; }
+#endif
+
 	static MaterialStoragePSP *get_singleton() { return psp_singleton; }
 
 	GuContext::BlendMode get_blend_mode(RID p_material) const;
@@ -77,8 +123,36 @@ public:
 		MultiMeshInterpolator interpolator;
 	};
 
+#ifndef _3D_DISABLED
+	// A surface in the layout of the GE. The CPU's copy is dropped after the conversion.
+	struct Surface3D {
+		void *vertices = nullptr;
+		void *lightmap_vertices = nullptr; // Second UV and the same positions.
+		uint16_t *indices = nullptr;
+		uint32_t vertex_count = 0;
+		uint32_t index_count = 0;
+		int vertex_type = 0;
+		int primitive = 0;
+		bool has_colors = false;
+		RID material;
+	};
+	struct Geometry {
+		LocalVector<Surface3D> surfaces;
+		AABB aabb;
+		bool dirty = true;
+	};
+#endif
+
 private:
 	static MeshStoragePSP *psp_singleton;
+#ifndef _3D_DISABLED
+	HashMap<RID, Geometry> geometries;
+	uint64_t geometry_memory = 0;
+
+	void _free_geometry(Geometry &r_geometry);
+	bool _convert_surface(RenderingServerTypes::SurfaceData &r_source, Surface3D &r_surface);
+	void _set_dirty(RID p_mesh);
+#endif
 	mutable RID_Owner<MultiMesh> multimeshes;
 	HashMap<RID, AABB> custom_aabbs;
 
@@ -90,6 +164,15 @@ public:
 	const MultiMesh *get_multimesh(RID p_rid) const { return multimeshes.get_or_null(p_rid); }
 	bool owns_psp_multimesh(RID p_rid) const { return multimeshes.owns(p_rid); }
 
+#ifndef _3D_DISABLED
+	const Geometry *get_geometry(RID p_mesh); // Converts the mesh when it is first used in 3D.
+	uint64_t get_geometry_memory() const { return geometry_memory; }
+
+	virtual void mesh_add_surface(RID p_mesh, const RenderingServerTypes::SurfaceData &p_surface) override;
+	virtual void mesh_surface_remove(RID p_mesh, int p_surface) override;
+	virtual void mesh_clear(RID p_mesh) override;
+	virtual void mesh_surface_set_material(RID p_mesh, int p_surface, RID p_material) override;
+#endif
 	virtual void mesh_free(RID p_rid) override;
 	virtual void mesh_surface_update_vertex_region(RID p_mesh, int p_surface, int p_offset, const Vector<uint8_t> &p_data) override;
 	virtual void mesh_surface_update_attribute_region(RID p_mesh, int p_surface, int p_offset, const Vector<uint8_t> &p_data) override;

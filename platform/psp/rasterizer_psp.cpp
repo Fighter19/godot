@@ -35,6 +35,7 @@
 
 #include "core/config/project_settings.h"
 #include "servers/display/display_server.h"
+#include "servers/rendering/rendering_server.h"
 
 #include <pspgu.h>
 
@@ -46,14 +47,15 @@ GuContext::BlendMode MaterialStoragePSP::get_blend_mode(RID p_material) const {
 	if (p_material.is_null()) {
 		return GuContext::BLEND_MIX;
 	}
-	const RID *shader = material_shader.getptr(p_material);
-	const GuContext::BlendMode *blend = shader ? shader_blend.getptr(*shader) : nullptr;
-	return blend ? *blend : GuContext::BLEND_MIX;
+	const Material *material = materials.getptr(p_material);
+	const Shader *shader = material ? shaders.getptr(material->shader) : nullptr;
+	return shader ? shader->blend : GuContext::BLEND_MIX;
 }
 
 void MaterialStoragePSP::shader_set_code(RID p_shader, const String &p_code) {
 	// Compiling to GLSL for nothing would take seconds.
-	GuContext::BlendMode blend = GuContext::BLEND_MIX;
+	Shader shader;
+	GuContext::BlendMode &blend = shader.blend;
 	const int from = p_code.find("render_mode");
 	if (from != -1) {
 		const String modes = p_code.substr(from, p_code.find_char(';', from) - from);
@@ -68,24 +70,70 @@ void MaterialStoragePSP::shader_set_code(RID p_shader, const String &p_code) {
 		} else if (modes.contains("blend_disabled")) {
 			blend = GuContext::BLEND_DISABLED;
 		}
+#ifndef _3D_DISABLED
+		shader.unshaded = modes.contains("unshaded");
+		shader.no_fog = modes.contains("fog_disabled");
+		shader.no_depth_test = modes.contains("depth_test_disabled");
+		shader.depth_draw_always = modes.contains("depth_draw_always");
+		shader.depth_draw_never = modes.contains("depth_draw_never");
+		if (modes.contains("cull_disabled")) {
+			shader.cull = RSE::CULL_MODE_DISABLED;
+		} else if (modes.contains("cull_front")) {
+			shader.cull = RSE::CULL_MODE_FRONT;
+		}
+#endif
 	}
-	shader_blend[p_shader] = blend;
+#ifndef _3D_DISABLED
+	// The rest is a guess from the names used. BaseMaterial3D writes these on purpose.
+	shader.alpha_scissor = p_code.contains("ALPHA_SCISSOR_THRESHOLD");
+	shader.alpha = !shader.alpha_scissor && (blend != GuContext::BLEND_MIX || p_code.contains("ALPHA =") || p_code.contains("ALPHA *="));
+	shader.vertex_color = p_code.contains("COLOR");
+	shader.emission = p_code.contains("EMISSION");
+	shader.nearest = p_code.contains("filter_nearest");
+	shader.billboard = p_code.contains("billboard_y;") ? 2 : (p_code.contains("billboard;") ? 1 : 0);
+#endif
+	shaders[p_shader] = shader;
 }
 
 void MaterialStoragePSP::shader_free(RID p_rid) {
-	shader_blend.erase(p_rid);
+	shaders.erase(p_rid);
 	MaterialStorage::shader_free(p_rid);
 }
 
 void MaterialStoragePSP::material_set_shader(RID p_material, RID p_shader) {
-	material_shader[p_material] = p_shader;
+	materials[p_material].shader = p_shader;
 	MaterialStorage::material_set_shader(p_material, p_shader);
 }
 
 void MaterialStoragePSP::material_free(RID p_rid) {
-	material_shader.erase(p_rid);
+	materials.erase(p_rid);
 	MaterialStorage::material_free(p_rid);
 }
+
+#ifndef _3D_DISABLED
+void MaterialStoragePSP::material_set_param(RID p_material, const StringName &p_param, const Variant &p_value) {
+	Material &m = materials[p_material];
+	if (p_param == SNAME("albedo")) {
+		m.albedo = p_value;
+	} else if (p_param == SNAME("texture_albedo")) {
+		m.texture = p_value;
+	} else if (p_param == SNAME("uv1_scale")) {
+		const Vector3 scale = p_value;
+		m.uv_scale[0] = scale.x;
+		m.uv_scale[1] = scale.y;
+	} else if (p_param == SNAME("uv1_offset")) {
+		const Vector3 offset = p_value;
+		m.uv_offset[0] = offset.x;
+		m.uv_offset[1] = offset.y;
+	} else if (p_param == SNAME("emission")) {
+		m.emission = p_value;
+	} else if (p_param == SNAME("emission_energy")) {
+		m.emission_energy = p_value;
+	} else if (p_param == SNAME("alpha_scissor_threshold")) {
+		m.alpha_scissor = p_value;
+	}
+}
+#endif
 
 /* MESHES */
 
@@ -96,7 +144,196 @@ void MeshStoragePSP::_update_region(Vector<uint8_t> &r_data, int p_offset, const
 	memcpy(r_data.ptrw() + p_offset, p_data.ptr(), p_data.size());
 }
 
+#ifndef _3D_DISABLED
+void MeshStoragePSP::_free_geometry(Geometry &r_geometry) {
+	GuContext *gu = GuContext::get_singleton();
+	for (Surface3D &surface : r_geometry.surfaces) {
+		gu->free_deferred(surface.vertices);
+		gu->free_deferred(surface.lightmap_vertices);
+		gu->free_deferred(surface.indices);
+		geometry_memory -= surface.vertex_count * 28;
+	}
+	r_geometry.surfaces.clear();
+}
+
+void MeshStoragePSP::_set_dirty(RID p_mesh) {
+	Geometry *geometry = geometries.getptr(p_mesh);
+	if (geometry) {
+		geometry->dirty = true;
+	}
+}
+
+bool MeshStoragePSP::_convert_surface(RenderingServerTypes::SurfaceData &r_source, Surface3D &r_surface) {
+	const Array arrays = RenderingServer::get_singleton()->mesh_create_arrays_from_surface_data(r_source);
+	ERR_FAIL_COND_V(arrays.size() != RSE::ARRAY_MAX, false);
+	const PackedVector3Array vertices = arrays[RSE::ARRAY_VERTEX];
+	const PackedVector3Array normals = arrays[RSE::ARRAY_NORMAL];
+	const PackedColorArray colors = arrays[RSE::ARRAY_COLOR];
+	const PackedVector2Array uvs = arrays[RSE::ARRAY_TEX_UV];
+	const PackedVector2Array uv2s = arrays[RSE::ARRAY_TEX_UV2];
+	const PackedInt32Array indices = arrays[RSE::ARRAY_INDEX];
+	const int count = vertices.size();
+	if (count == 0) {
+		return false; // 2D vertices.
+	}
+	ERR_FAIL_COND_V_MSG(count > 65535, false, "Mesh surfaces can have at most 65535 vertices on the PSP.");
+
+	static const int primitives[] = { GU_POINTS, GU_LINES, GU_LINE_STRIP, GU_TRIANGLES, GU_TRIANGLE_STRIP };
+	ERR_FAIL_INDEX_V(r_source.primitive, 5, false);
+	GuContext *gu = GuContext::get_singleton();
+
+	const bool has_uv = uvs.size() == count;
+	const bool has_color = colors.size() == count;
+	const bool has_normal = normals.size() == count;
+	const int stride = (has_uv ? 8 : 0) + (has_color ? 4 : 0) + (has_normal ? 4 : 0) + 12;
+	uint8_t *data = (uint8_t *)gu->allocate(count * stride);
+	ERR_FAIL_NULL_V_MSG(data, false, "Out of memory for a mesh.");
+	uint8_t *out = data;
+	for (int i = 0; i < count; i++) {
+		if (has_uv) {
+			((float *)out)[0] = uvs[i].x;
+			((float *)out)[1] = uvs[i].y;
+			out += 8;
+		}
+		if (has_color) {
+			*(uint32_t *)out = GuContext::pack_color(colors[i]);
+			out += 4;
+		}
+		if (has_normal) {
+			for (int j = 0; j < 3; j++) {
+				((int8_t *)out)[j] = (int8_t)(normals[i][j] * 127.0f);
+			}
+			out[3] = 0;
+			out += 4;
+		}
+		for (int j = 0; j < 3; j++) {
+			((float *)out)[j] = vertices[i][j];
+		}
+		out += 12;
+	}
+	gu->write_back(data, count * stride);
+
+	r_surface.vertices = data;
+	r_surface.vertex_count = count;
+	r_surface.primitive = primitives[r_source.primitive];
+	r_surface.has_colors = has_color;
+	r_surface.vertex_type = GU_VERTEX_32BITF | (has_uv ? GU_TEXTURE_32BITF : 0) | (has_color ? GU_COLOR_8888 : 0) | (has_normal ? GU_NORMAL_8BIT : 0);
+
+	if (uv2s.size() == count) {
+		float *f = (float *)gu->allocate(count * 20);
+		if (f) {
+			r_surface.lightmap_vertices = f;
+			for (int i = 0; i < count; i++, f += 5) {
+				f[0] = uv2s[i].x;
+				f[1] = uv2s[i].y;
+				f[2] = vertices[i].x;
+				f[3] = vertices[i].y;
+				f[4] = vertices[i].z;
+			}
+			gu->write_back(r_surface.lightmap_vertices, count * 20);
+		}
+	}
+	if (!indices.is_empty()) {
+		r_surface.index_count = indices.size();
+		r_surface.indices = (uint16_t *)gu->allocate(indices.size() * 2);
+		ERR_FAIL_NULL_V_MSG(r_surface.indices, false, "Out of memory for a mesh.");
+		for (int i = 0; i < indices.size(); i++) {
+			r_surface.indices[i] = indices[i];
+		}
+		gu->write_back(r_surface.indices, indices.size() * 2);
+	}
+	geometry_memory += count * 28;
+	return true;
+}
+
+const MeshStoragePSP::Geometry *MeshStoragePSP::get_geometry(RID p_mesh) {
+	Geometry *geometry = geometries.getptr(p_mesh);
+	if (geometry && !geometry->dirty) {
+		return geometry;
+	}
+	RendererDummy::DummyMesh *mesh = get_mesh(p_mesh);
+	if (!mesh) {
+		return nullptr;
+	}
+	if (!geometry) {
+		geometry = &geometries.insert(p_mesh, Geometry())->value;
+	}
+	geometry->dirty = false;
+
+	// Surfaces that were converted before have no other data left.
+	LocalVector<Surface3D> old;
+	SWAP(old, geometry->surfaces);
+	geometry->surfaces.resize(mesh->surfaces.size());
+	for (int i = 0; i < mesh->surfaces.size(); i++) {
+		RenderingServerTypes::SurfaceData &source = mesh->surfaces.write[i];
+		Surface3D &surface = geometry->surfaces[i];
+		if (source.vertex_data.is_empty()) {
+			if (i < (int)old.size()) {
+				surface = old[i];
+				old[i] = Surface3D();
+			}
+		} else {
+			// Small ones may be updated later, as Sprite3D does.
+			const bool keep = source.vertex_count <= 64 || (source.format & RSE::ARRAY_FLAG_USE_DYNAMIC_UPDATE);
+			if (_convert_surface(source, surface) && !keep) {
+				source.vertex_data.clear();
+				source.attribute_data.clear();
+				source.index_data.clear();
+				source.lods.clear();
+			}
+		}
+		surface.material = source.material;
+	}
+	SWAP(old, geometry->surfaces);
+	_free_geometry(*geometry);
+	SWAP(old, geometry->surfaces);
+	geometry->aabb = mesh_get_aabb(p_mesh);
+	return geometry;
+}
+
+void MeshStoragePSP::mesh_add_surface(RID p_mesh, const RenderingServerTypes::SurfaceData &p_surface) {
+	MeshStorage::mesh_add_surface(p_mesh, p_surface);
+	_set_dirty(p_mesh);
+}
+
+void MeshStoragePSP::mesh_surface_remove(RID p_mesh, int p_surface) {
+	Geometry *geometry = geometries.getptr(p_mesh);
+	if (geometry && p_surface < (int)geometry->surfaces.size()) {
+		Geometry removed;
+		removed.surfaces.push_back(geometry->surfaces[p_surface]);
+		_free_geometry(removed);
+		geometry->surfaces.remove_at(p_surface);
+		geometry->dirty = true;
+	}
+	MeshStorage::mesh_surface_remove(p_mesh, p_surface);
+}
+
+void MeshStoragePSP::mesh_clear(RID p_mesh) {
+	Geometry *geometry = geometries.getptr(p_mesh);
+	if (geometry) {
+		_free_geometry(*geometry);
+		geometry->dirty = true;
+	}
+	MeshStorage::mesh_clear(p_mesh);
+}
+
+void MeshStoragePSP::mesh_surface_set_material(RID p_mesh, int p_surface, RID p_material) {
+	MeshStorage::mesh_surface_set_material(p_mesh, p_surface, p_material);
+	Geometry *geometry = geometries.getptr(p_mesh);
+	if (geometry && p_surface < (int)geometry->surfaces.size()) {
+		geometry->surfaces[p_surface].material = p_material;
+	}
+}
+#endif // _3D_DISABLED
+
 void MeshStoragePSP::mesh_free(RID p_rid) {
+#ifndef _3D_DISABLED
+	Geometry *geometry = geometries.getptr(p_rid);
+	if (geometry) {
+		_free_geometry(*geometry);
+		geometries.erase(p_rid);
+	}
+#endif
 	custom_aabbs.erase(p_rid);
 	MeshStorage::mesh_free(p_rid);
 }
@@ -106,6 +343,9 @@ void MeshStoragePSP::mesh_surface_update_vertex_region(RID p_mesh, int p_surface
 	ERR_FAIL_NULL(mesh);
 	ERR_FAIL_INDEX(p_surface, mesh->surfaces.size());
 	_update_region(mesh->surfaces.write[p_surface].vertex_data, p_offset, p_data);
+#ifndef _3D_DISABLED
+	_set_dirty(p_mesh);
+#endif
 }
 
 void MeshStoragePSP::mesh_surface_update_attribute_region(RID p_mesh, int p_surface, int p_offset, const Vector<uint8_t> &p_data) {
@@ -113,6 +353,9 @@ void MeshStoragePSP::mesh_surface_update_attribute_region(RID p_mesh, int p_surf
 	ERR_FAIL_NULL(mesh);
 	ERR_FAIL_INDEX(p_surface, mesh->surfaces.size());
 	_update_region(mesh->surfaces.write[p_surface].attribute_data, p_offset, p_data);
+#ifndef _3D_DISABLED
+	_set_dirty(p_mesh);
+#endif
 }
 
 void MeshStoragePSP::mesh_set_custom_aabb(RID p_mesh, const AABB &p_aabb) {
@@ -121,6 +364,9 @@ void MeshStoragePSP::mesh_set_custom_aabb(RID p_mesh, const AABB &p_aabb) {
 	} else {
 		custom_aabbs[p_mesh] = p_aabb;
 	}
+#ifndef _3D_DISABLED
+	_set_dirty(p_mesh);
+#endif
 }
 
 AABB MeshStoragePSP::mesh_get_custom_aabb(RID p_mesh) const {
@@ -348,6 +594,15 @@ RSE::InstanceType UtilitiesPSP::get_base_type(RID p_rid) const {
 	if (MeshStoragePSP::get_singleton()->owns_psp_multimesh(p_rid)) {
 		return RSE::INSTANCE_MULTIMESH;
 	}
+#ifndef _3D_DISABLED
+	const LightStoragePSP *light_storage = LightStoragePSP::get_singleton();
+	if (light_storage->get_light(p_rid)) {
+		return RSE::INSTANCE_LIGHT;
+	}
+	if (light_storage->get_lightmap(p_rid)) {
+		return RSE::INSTANCE_LIGHTMAP;
+	}
+#endif
 	return Utilities::get_base_type(p_rid);
 }
 
@@ -359,6 +614,11 @@ bool UtilitiesPSP::free(RID p_rid) {
 		MeshStoragePSP::get_singleton()->multimesh_free(p_rid);
 		return true;
 	}
+#ifndef _3D_DISABLED
+	if (LightStoragePSP::get_singleton()->free_rid(p_rid)) {
+		return true;
+	}
+#endif
 	// The base class calls the virtual *_free() methods.
 	return Utilities::free(p_rid);
 }
@@ -371,6 +631,11 @@ uint64_t UtilitiesPSP::get_rendering_info(RSE::RenderingInfo p_info) {
 		case RSE::RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME:
 			return GuContext::get_singleton()->get_vertices_drawn();
 		case RSE::RENDERING_INFO_TEXTURE_MEM_USED:
+#ifndef _3D_DISABLED
+			return TextureStoragePSP::get_singleton()->get_texture_memory();
+		case RSE::RENDERING_INFO_BUFFER_MEM_USED:
+			return MeshStoragePSP::get_singleton()->get_geometry_memory();
+#endif
 		case RSE::RENDERING_INFO_VIDEO_MEM_USED:
 			return TextureStoragePSP::get_singleton()->get_texture_memory();
 		default:
@@ -487,4 +752,8 @@ RasterizerPSP::RasterizerPSP() {
 	material_storage = memnew(MaterialStoragePSP);
 	mesh_storage = memnew(MeshStoragePSP);
 	utilities = memnew(UtilitiesPSP);
+#ifndef _3D_DISABLED
+	memdelete(light_storage);
+	light_storage = memnew(LightStoragePSP);
+#endif
 }

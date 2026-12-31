@@ -892,6 +892,28 @@ void BaseMaterial3D::_update_shader() {
 
 	code += ";\n";
 
+#ifdef PSP_ENABLED
+	// The renderer only looks for these, see MaterialStoragePSP. Leaves out the real shader.
+	if (transparency == TRANSPARENCY_ALPHA_SCISSOR || transparency == TRANSPARENCY_ALPHA_HASH) {
+		code += "ALPHA_SCISSOR_THRESHOLD;";
+	} else if (transparency != TRANSPARENCY_DISABLED || blend_mode != BLEND_MODE_MIX || flags[FLAG_USE_SHADOW_TO_OPACITY]) {
+		code += "ALPHA =;";
+	}
+	if (flags[FLAG_ALBEDO_FROM_VERTEX_COLOR]) {
+		code += "COLOR;";
+	}
+	if (billboard_mode != BILLBOARD_DISABLED) {
+		code += billboard_mode == BILLBOARD_FIXED_Y ? "billboard_y;" : "billboard;";
+	}
+	if (features[FEATURE_EMISSION]) {
+		code += "EMISSION;";
+	}
+	if (texture_filter == TEXTURE_FILTER_NEAREST || texture_filter == TEXTURE_FILTER_NEAREST_WITH_MIPMAPS || texture_filter == TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC) {
+		code += "filter_nearest;";
+	}
+#else
+
+
 	if (stencil_mode != STENCIL_MODE_DISABLED && stencil_flags != 0) {
 		code += "stencil_mode ";
 
@@ -2089,6 +2111,7 @@ void fragment() {)";
 	}
 
 	code += "}\n";
+#endif // PSP_ENABLED
 
 	// We must create the shader outside the shader_map_mutex to avoid potential deadlocks with
 	// other tasks in the WorkerThreadPool simultaneously creating materials, which

@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://c888rayijm5bm"]
+
+[ext_resource type="Texture2D" uid="uid://cvn45o3kw7fxm" path="res://textures/grass_night.png" id="1_pxygq"]
+
+[resource]
+resource_name = "grass_night"
+diffuse_mode = 1
+albedo_texture = ExtResource("1_pxygq")
+metallic_specular = 0.0

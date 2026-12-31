@@ -30,6 +30,7 @@
 
 #include "gu_context_psp.h"
 
+#include "core/io/resource_keep_alive.h"
 #include "core/os/memory.h"
 
 #include <pspdisplay.h>
@@ -72,7 +73,7 @@ void GuContext::initialize(bool p_32_bit) {
 
 	sceGuInit();
 	_start_list();
-	sceGuOffset(0, 0);
+	sceGuOffset(2048 - SCREEN_WIDTH / 2, 2048 - SCREEN_HEIGHT / 2); // Only for 3D.
 	sceGuDepthRange(0, 65535);
 	sceGuDepthMask(GU_TRUE);
 	sceGuDisable(GU_DEPTH_TEST);
@@ -147,6 +148,10 @@ void GuContext::_wait_and_present() {
 	wait_usec = sceKernelGetSystemTimeWide() - start;
 
 	// The GE is idle: nothing freed so far is in use.
+	_release_pending();
+}
+
+void GuContext::_release_pending() {
 	for (FrameData &data : frames) {
 		for (void *memory : data.pending_frees) {
 			::free(memory);
@@ -202,13 +207,15 @@ void GuContext::sync() {
 	}
 }
 
-void GuContext::_check_list_space() {
+bool GuContext::_check_list_space() {
 	if ((uint32_t)sceGuCheckList() > LIST_SIZE - LIST_MARGIN) {
 		sceGuFinish();
 		sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 		_start_list();
 		_apply_target();
+		return true;
 	}
+	return false;
 }
 
 void GuContext::_apply_target() {
@@ -320,6 +327,39 @@ GuVertex *GuContext::add_vertices(int p_prim, uint32_t p_count, const State &p_s
 	return v;
 }
 
+void GuContext::_send_blend(BlendMode p_blend) {
+	switch (p_blend) {
+		case BLEND_ADD:
+			sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
+			break;
+		case BLEND_SUB:
+			sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
+			break;
+		case BLEND_MUL:
+			sceGuBlendFunc(GU_ADD, GU_DST_COLOR, GU_FIX, 0, 0);
+			break;
+		case BLEND_PREMULT_ALPHA:
+			sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_SRC_ALPHA, 0xFFFFFF, 0);
+			break;
+		default:
+			sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+			break;
+	}
+}
+
+void GuContext::_send_texture(const GuTexture *p_texture) {
+	const GuTexture *t = p_texture;
+	sceGuTexMode(t->psm, 0, 0, t->swizzled ? GU_TRUE : GU_FALSE);
+	sceGuTexImage(0, 1 << t->log2_w, 1 << t->log2_h, t->stride, t->data);
+	// After the texture mode: real hardware reads wrong entries if the palette is
+	// loaded first (PPSSPP accepts both).
+	if (t->clut) {
+		sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+		sceGuClutLoad(t->clut_entries / 8, t->clut);
+	}
+	sceGuTexFlush();
+}
+
 void GuContext::_apply_state() {
 	const State &s = batch_state;
 	const bool all = !applied_valid;
@@ -329,23 +369,7 @@ void GuContext::_apply_state() {
 			sceGuDisable(GU_BLEND);
 		} else {
 			sceGuEnable(GU_BLEND);
-			switch (s.blend) {
-				case BLEND_ADD:
-					sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
-					break;
-				case BLEND_SUB:
-					sceGuBlendFunc(GU_REVERSE_SUBTRACT, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
-					break;
-				case BLEND_MUL:
-					sceGuBlendFunc(GU_ADD, GU_DST_COLOR, GU_FIX, 0, 0);
-					break;
-				case BLEND_PREMULT_ALPHA:
-					sceGuBlendFunc(GU_ADD, GU_FIX, GU_ONE_MINUS_SRC_ALPHA, 0xFFFFFF, 0);
-					break;
-				default:
-					sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
-					break;
-			}
+			_send_blend(s.blend);
 		}
 	}
 
@@ -360,15 +384,7 @@ void GuContext::_apply_state() {
 	}
 	if (t) {
 		if (all || s.texture != applied.texture || s.texture_version != applied.texture_version) {
-			sceGuTexMode(t->psm, 0, 0, t->swizzled ? GU_TRUE : GU_FALSE);
-			sceGuTexImage(0, 1 << t->log2_w, 1 << t->log2_h, t->stride, t->data);
-			// After the texture mode: real hardware reads wrong entries if the palette is
-			// loaded first (PPSSPP accepts both).
-			if (t->clut) {
-				sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
-				sceGuClutLoad(t->clut_entries / 8, t->clut);
-			}
-			sceGuTexFlush();
+			_send_texture(t);
 		}
 		if (all || !applied.texture || s.linear != applied.linear) {
 			const int filter = s.linear ? GU_LINEAR : GU_NEAREST;
@@ -408,6 +424,16 @@ void GuContext::flush() {
 	batch_count = 0;
 }
 
+void *GuContext::allocate(uint32_t p_size) {
+	void *memory = memalign(64, p_size);
+	while (!memory && ResourceKeepAlive::evict_one()) {
+		sync();
+		_release_pending();
+		memory = memalign(64, p_size);
+	}
+	return memory;
+}
+
 void GuContext::free_deferred(void *p_memory) {
 	if (!p_memory) {
 		return;
@@ -424,6 +450,64 @@ void GuContext::write_back(const void *p_memory, uint32_t p_size) {
 	const uint32_t end = ((uint32_t)p_memory + p_size + 63) & ~63u;
 	sceKernelDcacheWritebackRange((const void *)start, end - start);
 }
+
+#ifndef _3D_DISABLED
+bool GuContext::begin_3d(const Rect2i &p_viewport) {
+	flush();
+	if (!depth_buffer) {
+		if (depth_buffer_failed) {
+			return false;
+		}
+		depth_buffer = vramalloc(SCREEN_STRIDE * SCREEN_HEIGHT * 2);
+		if (!depth_buffer) {
+			depth_buffer_failed = true;
+			ERR_FAIL_V_MSG(false, "Not enough video memory for a depth buffer.");
+		}
+	}
+	ERR_FAIL_COND_V_MSG(target.height > SCREEN_HEIGHT, false, "3D viewports can be at most 272 pixels high on the PSP.");
+	set_scissor(p_viewport);
+	if (!scissor.has_area()) {
+		return false;
+	}
+	_check_list_space();
+
+	sceGuDepthBuffer(vGuPointer(depth_buffer), SCREEN_STRIDE);
+	sceGuDepthMask(GU_FALSE);
+	const int columns = (target.width + 63) / 64;
+	struct ClearVertex {
+		uint32_t color;
+		uint16_t x, y, z, pad;
+	};
+	ClearVertex *v = (ClearVertex *)sceGuGetMemory(columns * 2 * sizeof(ClearVertex));
+	for (int i = 0; i < columns; i++) {
+		v[i * 2 + 0] = { 0, (uint16_t)(i * 64), 0, 65535, 0 };
+		v[i * 2 + 1] = { 0, (uint16_t)((i + 1) * 64), target.height, 65535, 0 };
+	}
+	sceGuSendCommandi(211, (GU_DEPTH_BUFFER_BIT << 8) | 1);
+	sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, columns * 2, nullptr, v);
+	sceGuSendCommandi(211, 0);
+
+	sceGuViewport(2048 - SCREEN_WIDTH / 2 + p_viewport.position.x + p_viewport.size.x / 2, 2048 - SCREEN_HEIGHT / 2 + p_viewport.position.y + p_viewport.size.y / 2, p_viewport.size.x, p_viewport.size.y);
+	sceGuDepthRange(0, 65535);
+	sceGuDepthFunc(GU_LEQUAL);
+	sceGuEnable(GU_DEPTH_TEST);
+	sceGuEnable(GU_CLIP_PLANES);
+	return true;
+}
+
+void GuContext::end_3d() {
+	sceGuDisable(GU_DEPTH_TEST);
+	sceGuDepthMask(GU_TRUE);
+	sceGuDisable(GU_CLIP_PLANES);
+	sceGuDisable(GU_CULL_FACE);
+	sceGuDisable(GU_LIGHTING);
+	sceGuDisable(GU_FOG);
+	sceGuTexScale(1.0f, 1.0f);
+	sceGuTexOffset(0.0f, 0.0f);
+	_apply_target(); // The alpha test.
+	applied_valid = false;
+}
+#endif
 
 GuContext::GuContext() {
 	singleton = this;

@@ -36,6 +36,7 @@
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
+#include "core/io/resource_keep_alive.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "core/object/message_queue.h"
@@ -277,6 +278,7 @@ Ref<Resource> ResourceLoader::_load(const String &p_path, const String &p_origin
 	load_nesting++;
 
 	print_verbose(vformat("Loading resource: %s remapped: %s", p_path, _path_remap(p_path)));
+	ResourceKeepAlive::make_room();
 
 	// Try all loaders and pick the first match for the type hint
 	bool found = false;
@@ -804,6 +806,7 @@ Ref<ResourceLoader::LoadToken> ResourceLoader::_load_start(const String &p_path,
 					load_task.resource = existing;
 					load_task.status = THREAD_LOAD_LOADED;
 					load_task.progress = 1.0;
+					load_token->was_cached = true;
 					DEV_ASSERT(!thread_load_tasks.has(local_path));
 					thread_load_tasks[local_path] = load_task;
 					return load_token;
@@ -1001,8 +1004,13 @@ Ref<Resource> ResourceLoader::load_threaded_get(const String &p_path, Error *r_e
 }
 
 Ref<Resource> ResourceLoader::_load_complete(LoadToken &p_load_token, Error *r_error) {
-	MutexLock thread_load_lock(thread_load_mutex);
-	return _load_complete_inner(p_load_token, r_error, thread_load_lock);
+	Ref<Resource> res;
+	{
+		MutexLock thread_load_lock(thread_load_mutex);
+		res = _load_complete_inner(p_load_token, r_error, thread_load_lock);
+	}
+	ResourceKeepAlive::touch(res, p_load_token.was_cached);
+	return res;
 }
 
 void ResourceLoader::set_is_import_thread(bool p_import_thread) {
@@ -1770,7 +1778,9 @@ Vector<String> ResourceLoader::list_directory(const String &p_directory) {
 
 void ResourceLoader::initialize() {}
 
-void ResourceLoader::finalize() {}
+void ResourceLoader::finalize() {
+	ResourceKeepAlive::clear();
+}
 
 ResourceLoadErrorNotify ResourceLoader::err_notify = nullptr;
 DependencyErrorNotify ResourceLoader::dep_err_notify = nullptr;
