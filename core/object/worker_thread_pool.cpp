@@ -754,6 +754,15 @@ void WorkerThreadPool::wait_for_group_task_completion(GroupID p_group) {
 
 	MutexLock task_lock(task_mutex); // This mutex is needed when Physics 2D and/or 3D is selected to run on a separate thread.
 	groups.erase(p_group);
+#else
+	// Tasks already ran when they were added, so only the group is left to clean up.
+	Group **groupp = groups.getptr(p_group);
+	ERR_FAIL_NULL_MSG(groupp, "Invalid Group ID.");
+	Group *group = *groupp;
+	if (group->finished.increment() == group->tasks_used + 1) {
+		group_allocator.free(group);
+	}
+	groups.erase(p_group);
 #endif
 }
 

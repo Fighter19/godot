@@ -101,6 +101,10 @@ Buttons map by position, like on any other pad:
 | Analog nub | `JOY_AXIS_LEFT_X`, `LEFT_Y` |
 | HOME, then "Yes" | `NOTIFICATION_WM_CLOSE_REQUEST` |
 
+**Godot's `ui_accept` action has no joypad button by default**, so Cross does not press a focused
+`Button` until you add `JOY_BUTTON_A` to it in the input map (`ui_cancel` and Circle likewise).
+The D-pad already moves the focus.
+
 ### Textures
 
 - 512x512 is the largest texture the GE can read. Larger ones are shrunk with a warning, so
@@ -118,7 +122,7 @@ Buttons map by position, like on any other pad:
 ## Rules for a fast game
 
 1. **GDScript `float` is slow.** The FPU only handles single precision, a script's `float` is
-   a double and each operation is a library call. `Vector2`, `Color` and `Transform2D` are
+   a double and each operation runs in software. `Vector2`, `Color` and `Transform2D` are
    single precision and calculate on the FPU. Prefer `velocity * delta` with vectors over
    component by component maths, and `int` over `float`.
 2. **Few draw calls.** Consecutive items with the same texture and blend mode become one.
@@ -133,6 +137,21 @@ Buttons map by position, like on any other pad:
 7. `Performance` monitors, `OS.get_memory_info()` and *Debug > draw calls* style counters work,
    use them on the console.
 
+Measured in PPSSPP with the release template. Use these to compare, not as real frame times: a
+console is slower. A frame at 60 FPS has 16.7 ms.
+
+| Scene | CPU time |
+| --- | --- |
+| Empty | 0.3 ms |
+| 200 sprites that do not move | 1.9 ms |
+| 200 sprites moved by one script | 4.5 ms |
+| 30 rigid bodies | 0.9 ms |
+| `CPUParticles2D` with 200 particles | 3.7 ms |
+| 12 labels with 43 characters | 1.7 ms |
+| Script loop, 100,000 additions of `Vector2` | 71 ms |
+| Script loop, 100,000 times `n += i & 3` with `int` | 86 ms |
+| Script loop, 100,000 times `x += i * 0.5` with `float` | 183 ms |
+
 ## Differences from other platforms
 
 - **No threads.** `Thread`, `WorkerThreadPool` and `ResourceLoader.load_threaded_request` run
@@ -146,6 +165,11 @@ Buttons map by position, like on any other pad:
 - **Lights, occluders, normal maps, `GPUParticles2D`, `Polygon2D` with a skeleton, MSDF fonts
   and subpixel font antialiasing** have no effect or are drawn plain. Use `CPUParticles2D`.
 - **`subtract` blending** ignores the alpha of what is behind, as there is none on the screen.
+- **Optional modules are off:** no MP3 (use Ogg or WAV), `RegEx`, `FastNoiseLite`, and no JPEG or
+  SVG loading at runtime (importing them in the editor works). Add for example
+  `module_regex_enabled=yes` to the build command to get one back.
+- **The fallback text server** is used. It has no right-to-left text and no complex scripts such as
+  Arabic or Devanagari.
 - **Mirrored repeat** repeats without mirroring.
 - **Textures that are not powers of two repeat** through extra sprites, one per repetition.
 - **Clock and randomness:** `Crypto` is missing, and `OS.get_entropy()` is a clock seeded
@@ -168,6 +192,7 @@ Buttons map by position, like on any other pad:
 | `rasterizer_canvas_psp.*` | Canvas items to vertices |
 | `rasterizer_psp.*` | Ties it together. Blend modes, meshes, blit to the screen |
 | `libc_psp.cpp` | 64-bit atomics |
+| `softfp_psp.cpp` | Double precision arithmetic |
 | `psp.gdbuild` | Classes that are left out |
 
 Many of these points come from the PSP layer of the x86Recomp project, which found them on real
@@ -192,6 +217,9 @@ for the points marked **HW**.
 - **No 64-bit atomics.** `libc_psp.cpp` implements `__atomic_*_8` as plain operations, and
   `SafeNumeric` skips its lock-free check in builds without threads.
 - `sceKernelGetSystemTimeWide()` takes 0.8 µs, `std::chrono::steady_clock` 6 µs.
+- **Doubles are calculated by `softfp_psp.cpp`** instead of libgcc, whose generic version for this
+  CPU divides bit by bit. Particles take less than half the time and `float` loops in scripts 40% less.
+  Results are identical. `sqrtf()` uses the FPU's instruction, newlib's does not.
 - The clock is raised from 222 to 333 MHz at the start.
 
 ### Compiler
@@ -209,7 +237,26 @@ for the points marked **HW**.
 
 ### Memory
 
-To be measured.
+| Item | Size |
+| --- | --- |
+| Memory for programs with the large memory setting (PSP-2000 and later) | about 52 MiB |
+| Release template, code and data | 16.1 MiB |
+| Free when a small project starts | about 23 MiB |
+| Free in the running sample | about 20 MiB |
+
+- **The engine itself is the largest user of memory**, as all code is loaded at the start. The
+  first build had 22 MiB of code. Optimising for size (`optimize=size_extra`), no 3D, few modules
+  and the build profile brought it down to 16.
+- `psp.gdbuild` lists the classes that are left out: `TextEdit`, `CodeEdit`, `GraphEdit`,
+  `FileDialog`, `ColorPicker`, `MenuBar`, sockets and `HTTPRequest`, 3D resources, visual
+  shaders, `GPUParticles2D` and others. A scene that uses one fails to load that node. To get a
+  class back, remove its line and build the template again. More can be left out the same way
+  if your game needs the memory.
+- **The heap is taken at once** and is as large as possible, minus `psp_kernel_reserve`. Static
+  memory reduces it. `OS.get_memory_info()["free"]` includes the part not used yet.
+- `MEMSIZE=1` in the EBOOT's PARAM.SFO asks for the large memory, `package.py` keeps it.
+- Every group task leaked in builds without threads, and physics starts them in each step. This
+  is fixed in `core/object/worker_thread_pool.cpp`.
 
 ### Graphics Engine
 
@@ -258,6 +305,7 @@ needed. The SRC channel is the only one with a sample rate converter, so the mix
 ### Changes outside of this folder
 
 - `platform_methods.py`, `core/config/engine.cpp`, `core/os/os.cpp`: the architecture `mips32`.
+- `core/object/worker_thread_pool.cpp`: frees group tasks in builds without threads.
 - `core/templates/safe_refcount.h`: no lock-free requirement in builds without threads.
 
 ## Debugging
@@ -278,4 +326,25 @@ ppsspp-headless --graphics=software --memstick=ms --timeout-emulated=10 --press=
 
 ## Testing status
 
-To be written.
+**Nothing here ran on a real PSP yet.** Everything was tested with PPSSPP (headless, software
+renderer), which does not show some errors a console has, see the points marked **HW**.
+
+Tested in the emulator:
+
+- The sample: sprites, text, tiled background, physics, particles, `SubViewport`, sound output,
+  buttons, saving and loading.
+- A page with all kinds of canvas items: flips, transposed and tiled regions, rotation, lines,
+  polygons, meshes, multimeshes, nine patches, style boxes, clipping, blend modes, DXT5, reading
+  textures back, screenshots with `get_viewport().get_texture().get_image()`.
+- Stretch modes `viewport` with `keep` and `canvas_items` with `expand`.
+- `package.py`, with a separate and with an included PCK, and the message for a missing one.
+- `softfp_psp.cpp`, against the FPU of a PC (`tests/softfp_test.cpp`).
+
+Not tested:
+
+- **Loading on a console.** The EBOOT is a 21 MiB PRX, far larger than usual homebrew. Try this
+  first, with the sample. If the loader refuses it, reduce the code size.
+- Files after suspending, exiting with the HOME menu, the analog nub.
+- The speed on hardware. PPSSPP does not simulate cache misses, slow memory or the time the GE
+  needs, so a console is slower than the table above.
+- Long sessions.

@@ -12,6 +12,7 @@ psp_files = [
     "file_access_psp.cpp",
     "godot_psp.cpp",
     "libc_psp.cpp",
+    "softfp_psp.cpp",
     "os_psp.cpp",
     "rasterizer_psp.cpp",
     "rasterizer_canvas_psp.cpp",

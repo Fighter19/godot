@@ -34,6 +34,7 @@
 #include "texture_storage_psp.h"
 
 #include "core/config/project_settings.h"
+#include "servers/display/display_server.h"
 
 #include <pspgu.h>
 
@@ -389,6 +390,7 @@ uint64_t UtilitiesPSP::get_rendering_info(RSE::RenderingInfo p_info) {
 void RasterizerPSP::initialize() {
 	const bool high_quality = GLOBAL_DEF_RST("rendering/psp/32_bit_framebuffer", true);
 	gu.initialize(high_quality);
+	gu.set_vsync(DisplayServer::get_singleton()->window_get_vsync_mode(DisplayServerEnums::MAIN_WINDOW_ID) != DisplayServerEnums::VSYNC_DISABLED);
 	TextureStoragePSP::get_singleton()->set_force_16_bit(GLOBAL_DEF_RST("rendering/psp/16_bit_textures", false));
 }
 

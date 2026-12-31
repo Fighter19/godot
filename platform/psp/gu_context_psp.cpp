@@ -374,8 +374,10 @@ void GuContext::_apply_state() {
 			const int filter = s.linear ? GU_LINEAR : GU_NEAREST;
 			sceGuTexFilter(filter, filter);
 		}
-		if (all || !applied.texture || s.repeat != applied.repeat) {
-			const int wrap = s.repeat ? GU_REPEAT : GU_CLAMP;
+		if (all || s.texture != applied.texture || s.repeat != applied.repeat) {
+			// Repeating other sizes is up to the caller. With GU_REPEAT, filtering would blend
+			// in the padding from the opposite side.
+			const int wrap = s.repeat && t->can_wrap() ? GU_REPEAT : GU_CLAMP;
 			sceGuTexWrap(wrap, wrap);
 		}
 		applied = s;
