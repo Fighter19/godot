@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://cell24pmqf3fw"]
+
+[resource]
+resource_name = "glowcap"
+shading_mode = 0
+diffuse_mode = 1
+albedo_color = Color(0.55, 0.62, 1, 1)

@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://cqf2hm8mtti7p"]
+
+[ext_resource type="Texture2D" uid="uid://c2l6xfs5tyf5t" path="res://textures/ground.png" id="1_xygne"]
+
+[resource]
+resource_name = "ground"
+diffuse_mode = 1
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_xygne")
+metallic_specular = 0.0

@@ -2,7 +2,7 @@ class_name Puddling
 extends Node3D
 ## A baby made of a drop of water. Decides what to do by itself, and learns to swim.
 
-enum State { IDLE, WALK, SIT, SLEEP, EAT, HELD, JUMP, SWIM, SLIDE, CUDDLE, EGG }
+enum State { IDLE, WALK, SIT, SLEEP, EAT, HELD, JUMP, SWIM, SLIDE, CUDDLE, EGG, DO, LISTEN }
 enum Face { NORMAL, BLINK, HAPPY, SAD, ASLEEP, WOW, CHEW, EFFORT }
 
 const SWIM_NAMES := ["Can't swim", "Splasher", "Paddler", "Swimmer", "Glider", "Champion"]
@@ -36,6 +36,13 @@ var _feet: Array[MeshInstance3D] = []
 var _shadow: MeshInstance3D
 var _egg: MeshInstance3D
 var _wear := {}
+var _mood_icon: MeshInstance3D
+var _mood_material: StandardMaterial3D
+var _doing := ""
+var _tile := -1
+var _friend: Puddling
+var _wet := 0.0 # Seconds until the water gun counts again.
+var _answer := "" # To being sprayed.
 var _skin: StandardMaterial3D
 var _face_material: StandardMaterial3D
 
@@ -65,6 +72,12 @@ func setup(p_main: Garden, p_area: GardenArea, p_data: Dictionary, at: Vector3) 
 		_feet.append(foot)
 	_shadow = Garden.add_mesh(self, "shadow", Vector3(0, 0.03, 0))
 	_shadow.scale = Vector3(0.62, 1, 0.62)
+	_mood_icon = Garden.add_mesh(self, "quad", Vector3(0, 1.2, 0))
+	_mood_material = load("res://materials/moods.tres").duplicate()
+	_mood_material.uv1_scale = Vector3(0.25, 0.5, 1)
+	_mood_icon.material_override = _mood_material
+	_mood_icon.scale = Vector3.ONE * 0.34
+	_mood_icon.visible = false
 	dress()
 	_set_face(Face.NORMAL)
 	position = at
@@ -166,6 +179,12 @@ func _process(delta: float) -> void:
 			_set_face(Face.HAPPY)
 			if _timer <= 0.0:
 				rest(1.5)
+		State.DO:
+			_do(delta)
+		State.LISTEN:
+			_pose_stand()
+			_look(main.player.position - position, delta)
+			_set_face(_rest_face())
 		State.EGG:
 			var wobble := data.egg / HATCH_SECONDS as float
 			_egg.rotation.z = sin(_clock * (3.0 + wobble * 14.0)) * wobble * wobble * 0.3
@@ -177,12 +196,9 @@ func _live(seconds: float) -> void:
 		var close := main.player.position.distance_squared_to(position) < 9.0
 		warm(seconds * (1.5 if close else 0.5))
 		return
-	data.food = maxf(data.food - seconds * 0.15, 0.0)
-	if state != State.SWIM:
-		data.clean = maxf(data.clean - seconds * 0.1, 0.0)
-	var goal: float = (data.food + data.clean) * 0.5
-	data.mood = clampf(data.mood + signf(goal - data.mood) * seconds * 0.12, 0.0, 100.0)
-	data.size = minf(data.size + seconds * 0.00012, 1.15)
+	# Needs, moods and age are part of the village's life. Here is what shows.
+	_wet = maxf(_wet - seconds, 0.0)
+	_show_mood()
 	_figure.scale = Vector3.ONE * data.size
 	# Dirt shows.
 	_skin.albedo_color = Color(data.color).lerp(Color(0.5, 0.42, 0.33), clampf((45.0 - data.clean) / 70.0, 0.0, 0.6))
@@ -210,6 +226,197 @@ func rest(seconds: float) -> void:
 	_shadow.visible = true
 
 
+## The weather above their heads, for whoever comes close. Strong feelings show from further away.
+func _show_mood() -> void:
+	var near := main.player.position.distance_squared_to(position)
+	var icon := -1
+	if state == State.SLEEP or (state == State.DO and _doing in ["sleep", "alone"]):
+		icon = 6
+	elif state == State.DO and _doing == "hobby" and data.hobby == "music":
+		icon = 7
+	elif data.crush and near < 16.0 and fmod(_clock, 6.0) < 2.0:
+		icon = 5
+	elif near < 12.0 or data.mood < 25.0 or data.stress > 80.0:
+		var inside: float = data.mood - data.stress * 0.25
+		icon = 0 if inside > 72.0 else (1 if inside > 52.0 else (2 if inside > 36.0 else (3 if inside > 20.0 else 4)))
+	_mood_icon.visible = icon >= 0 and near < 150.0 and state != State.HELD
+	if icon >= 0:
+		_mood_material.uv1_offset = Vector3(icon % 4 * 0.25, icon / 4 * 0.5, 0)
+		_mood_icon.position.y = 0.72 * data.size + 0.35
+
+
+## Life on the island: the village knows what somebody wants, this is how it looks.
+func _live_village() -> void:
+	var life := Game.life
+	_doing = life.choose(data)
+	_tile = life.spot(data, _doing)
+	_friend = null
+	var isle: IsleArea = area
+	match _doing:
+		"chat", "watch":
+			_friend = main.company_for(self)
+			if not _friend:
+				go(area.free_point(), rest.bind(1.0))
+				return
+			_friend.wait_for(self)
+			go(_friend.position + (position - _friend.position).normalized() * 0.55, _begin)
+		"bathe":
+			if area.pools.is_empty():
+				go(isle.beside(_tile, position) if _tile >= 0 else area.free_point(), _begin)
+			else:
+				go(area.pool_center(0), _dive)
+		"wander", "play":
+			if _doing == "play" and main.ball:
+				go(main.ball.position, _kick)
+			else:
+				go(area.free_point(), _begin)
+		"tantrum":
+			_begin()
+		_:
+			go(isle.beside(_tile, position) if _tile >= 0 else area.free_point(), _begin)
+
+
+func wait_for(_other: Puddling) -> void:
+	if state in [State.IDLE, State.SIT, State.WALK]:
+		rest(5.0)
+
+
+func _begin() -> void:
+	rest(0.0)
+	state = State.DO
+	_timer = Game.life.seconds_for(data, _doing)
+	if _tile >= 0:
+		_look(Game.life.place_of(_tile) - position, 1.0)
+	elif _friend and is_instance_valid(_friend):
+		_look(_friend.position - position, 1.0)
+		if _doing == "chat" and main.player.position.distance_squared_to(position) < 30.0:
+			main.hud.whisper(data, GardenTalk.gossip(Game.life, data))
+		if _friend.state == State.IDLE:
+			_friend._look(position - _friend.position, 1.0)
+			_friend._timer = _timer + 0.5
+	if _doing == "tantrum":
+		Game.play("sad", 0.8, -4.0)
+
+
+func _do(delta: float) -> void:
+	var beat := sin(_clock * 9.0)
+	match _doing:
+		"work", "explore", "bathe":
+			_figure.rotation = Vector3(0.18 + beat * 0.1, 0, 0)
+			_arms[0].rotation = Vector3(-1.4 + beat * 0.8, 0, -0.2)
+			_arms[1].rotation = Vector3(-1.4 - beat * 0.8, 0, 0.2)
+			_set_face(Face.EFFORT if data.mood > 30.0 else Face.SAD)
+			if fmod(_clock, 0.9) < delta:
+				var front := position + Vector3(sin(_yaw), 0, cos(_yaw)) * 0.4
+				main.effects.emit("drop" if _doing != "work" else "sparkle", front + Vector3.UP * 0.2, 2, 0.2, Vector3.UP * 1.1, 0.6, 0.12)
+		"hobby":
+			match data.hobby:
+				"stargazing":
+					_pose_stand()
+					_head.rotation = Vector3(-0.6, sin(_clock * 0.5) * 0.3, 0)
+				"music":
+					_figure.rotation.z = sin(_clock * 3.0) * 0.12
+					_arms[0].rotation = Vector3(-1.5 + sin(_clock * 13.0) * 0.25, 0, -0.1)
+					_arms[1].rotation = Vector3(-1.5 + sin(_clock * 11.0) * 0.25, 0, 0.1)
+					if fmod(_clock, 0.55) < delta and main.player.position.distance_squared_to(position) < 90.0:
+						Game.play("coin", [0.5, 0.56, 0.63, 0.75, 0.84, 1.0].pick_random(), -15.0)
+				_:
+					_figure.rotation.x = 0.12
+					_arms[0].rotation = Vector3(-1.5 + beat * 0.5, 0, -0.1)
+					_arms[1].rotation = Vector3(-1.3, 0, 0.1)
+			_set_face(Face.HAPPY if fmod(_clock, 4.0) < 2.5 else Face.NORMAL)
+		"sleep", "alone":
+			_pose_sit()
+			_head.rotation.x = 0.35 + sin(_clock * 1.6) * 0.06
+			_set_face(Face.ASLEEP if _doing == "sleep" else Face.SAD)
+		"grave":
+			_pose_stand()
+			_head.rotation = Vector3(0.45, 0, 0)
+			_set_face(Face.SAD)
+		"tantrum":
+			_figure.position.y = absf(sin(_clock * 12.0)) * 0.12
+			_figure.rotation.z = sin(_clock * 17.0) * 0.2
+			for i in 2:
+				_arms[i].rotation = Vector3(0, 0, (2.0 + sin(_clock * 15.0 + i) * 0.7) * (i * 2 - 1))
+			_set_face(Face.WOW)
+			if fmod(_clock, 0.4) < delta:
+				main.effects.emit("drop", position + Vector3.UP * 0.6, 2, 0.2, Vector3.UP * 2.0, 0.6, 0.12)
+		"splash":
+			_look(main.player.position - position, delta * 2.0)
+			for i in 2:
+				_arms[i].rotation = Vector3(-1.6 + sin(_clock * 16.0) * 1.1, 0, 0.3 * (i * 2 - 1))
+			_set_face(Face.HAPPY if _answer == "giggle" else (Face.WOW if _answer == "startled" else Face.EFFORT))
+			if _timer < 1.6 and fmod(_clock, 0.12) < delta:
+				var way := main.player.position + Vector3.UP * 0.5 - position
+				main.effects.emit("drop", position + Vector3.UP * 0.5, 2, 0.08, way * 1.5 + Vector3.UP * 2.0, 0.7, 0.18 if _answer == "giggle" else 0.28)
+		"flee":
+			_set_face(Face.WOW)
+		_:
+			_pose_stand()
+			_arms[1].rotation.z = 0.8 + sin(_clock * 7.0) * 0.5
+			_set_face(Face.HAPPY if data.mood > 45.0 else _rest_face())
+	if _timer <= 0.0:
+		_finish_doing()
+
+
+func _finish_doing() -> void:
+	var life := Game.life
+	if _doing == "splash":
+		main.splashed_back(self, _answer)
+	elif _doing == "chat" and _friend and is_instance_valid(_friend):
+		var luck := life.chat(data, _friend.data)
+		if luck > 2.0:
+			main.effects.emit("heart", (position + _friend.position) * 0.5 + Vector3.UP * 0.7, 2, 0.1, Vector3.UP * 0.5, 1.1, 0.18)
+	elif _doing == "wander":
+		pass
+	else:
+		life.finish(data, _doing)
+		if _doing == "eat":
+			Game.play("munch", 1.0, -10.0)
+	rest(1.2)
+
+
+func listen(on: bool) -> void:
+	if on:
+		rest(0.0)
+		state = State.LISTEN
+	else:
+		rest(1.5)
+
+
+## Hit by the water gun.
+func spray() -> void:
+	if _wet > 0.0 or not is_free():
+		return
+	_wet = 4.5
+	_answer = Game.life.sprayed(data)
+	main.effects.emit("drop", position + Vector3.UP * 0.5, 10, 0.25, Vector3.UP * 1.8, 0.7, 0.14)
+	main.hud.whisper(data, GardenTalk.reaction(_answer))
+	Game.play("chirp" if _answer == "giggle" else "sad", 1.3 if _answer == "giggle" else 0.9)
+	if state == State.SWIM:
+		return
+	if _answer == "startled":
+		var away := (position - main.player.position).normalized() * 4.0
+		_doing = "flee"
+		go(area.push_out(position + away, 0.3), rest.bind(3.0))
+		return
+	rest(0.0)
+	_doing = "splash"
+	_tile = -1
+	state = State.DO
+	_timer = 2.2
+
+
+func stand_at(at: Vector3, towards: Vector3) -> void:
+	rest(0.0)
+	state = State.LISTEN
+	pool = -1
+	position = at
+	position.y = area.height_at(at)
+	turn_to(atan2(towards.x - at.x, towards.z - at.z))
+	_set_face(Face.SAD)
+
+
 ## What to do next.
 func decide() -> void:
 	if data.food < 92.0:
@@ -218,7 +425,10 @@ func decide() -> void:
 			_food = food
 			go(food.position, _eat)
 			return
-	if data.food < 15.0 or data.mood < 20.0:
+	if area is IsleArea:
+		_live_village()
+		return
+	if Game.life.is_anxious(data) or data.mood < 20.0:
 		state = State.SIT
 		_timer = randf_range(3.0, 6.0)
 		if randf() < 0.3:
@@ -329,9 +539,10 @@ func _finish_meal() -> void:
 
 
 func feed(item: String) -> void:
-	data.food = minf(data.food + Game.ITEMS[item].food, 100.0)
-	data.mood = minf(data.mood + (35.0 if item == "cake" else 10.0), 100.0)
-	data.bond = minf(data.bond + 4.0, 100.0)
+	Game.life.fed(data, item)
+	data.mood = minf(data.mood + (25.0 if item == "cake" else 8.0), 100.0)
+	data.bond = minf(data.bond + 3.0, 100.0)
+	data.warm += 0.5
 	if item == "melon":
 		learn(4.0)
 	main.effects.emit("heart", position + Vector3.UP * 0.8, 3, 0.15, Vector3.UP * 0.5, 1.2, 0.2)
@@ -359,8 +570,10 @@ func cuddle() -> void:
 		warm(2.0)
 		main.effects.emit("heart", position + Vector3.UP * 0.5, 1, 0.1, Vector3.UP * 0.5, 1.0, 0.2)
 		return
-	data.mood = minf(data.mood + 6.0, 100.0)
-	data.bond = minf(data.bond + 2.0, 100.0)
+	data.mood = minf(data.mood + 4.0, 100.0)
+	data.bond = minf(data.bond + 1.0, 100.0)
+	data.stress = maxf(data.stress - 3.0, 0.0)
+	data.warm += 0.2
 	main.effects.emit("heart", global_position + Vector3.UP * 0.75, 2, 0.12, Vector3.UP * 0.5, 1.1, 0.2)
 	Game.play("chirp", randf_range(1.0, 1.25))
 	if state not in [State.HELD, State.SWIM]:
@@ -389,6 +602,8 @@ func _dive() -> void:
 	if pool < 0:
 		rest(0.5)
 		return
+	if area is IsleArea:
+		Game.life.finish(data, "bathe")
 	jump_to(position.lerp(area.pool_center(pool), 0.35))
 
 
@@ -421,7 +636,7 @@ func _jump(delta: float) -> void:
 func enter_water() -> void:
 	state = State.SWIM
 	_shadow.visible = false
-	_timer = 14.0 + Game.swim_level(data) * 6.0
+	_timer = (14.0 + Game.swim_level(data) * 6.0) * (0.6 if area is IsleArea else 1.0)
 	_target = area.pool_point(pool, 0.6)
 	Game.play("splash", randf_range(1.1, 1.3), -2.0)
 	main.effects.emit("drop", position + Vector3.UP * 0.1, 8, 0.2, Vector3.UP * 1.8, 0.7, 0.12)
@@ -445,6 +660,8 @@ func _swim(delta: float) -> void:
 	var helped: bool = main.player.position.distance_squared_to(position) < 3.3 and main.player.in_water
 	learn(delta * 0.4 * (1.6 if data.ring else 1.0) * (1.6 if helped else 1.0))
 	data.clean = minf(data.clean + delta * 7.0, 100.0)
+	if data.fear == "water":
+		data.stress = minf(data.stress + delta * (0.6 if helped else 1.6), 100.0)
 	if level == 0 and not helped and not data.ring:
 		data.mood = maxf(data.mood - delta * 0.8, 0.0)
 	else:

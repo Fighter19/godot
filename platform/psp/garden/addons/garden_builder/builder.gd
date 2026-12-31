@@ -4,6 +4,7 @@ extends Node
 
 const Kit := preload("mesh_kit.gd")
 const AreaScript := preload("res://scripts/area.gd")
+const IsleScript := preload("res://scripts/isle.gd")
 const CELLS := 56 # Of the ground, 0.5 m each.
 const HALF := 14.0
 const CHUNKS := 4 # Per side. The renderer skips those out of view.
@@ -24,6 +25,9 @@ const MATERIALS := {
 	"orange": { "color": Color(1.0, 0.55, 0.15) }, "pink": { "color": Color(1.0, 0.5, 0.7) }, "yellow": { "color": Color(1.0, 0.85, 0.25) },
 	"red": { "color": Color(0.95, 0.25, 0.25) }, "navy": { "color": Color(0.12, 0.2, 0.42) }, "cream": { "color": Color(1.0, 0.92, 0.78) },
 	"gold": { "color": Color(1.0, 0.78, 0.2) }, "mint": { "color": Color(0.5, 0.92, 0.82) },
+	"ground": { "texture": "ground", "vertex": true }, "sea": { "color": Color(0.35, 0.8, 0.86), "unshaded": true },
+	"stone": { "color": Color(0.74, 0.78, 0.84) }, "fluff": { "color": Color(1.0, 0.84, 0.92) }, "ember": { "color": Color(1.0, 0.42, 0.16), "unshaded": true },
+	"glowcap": { "color": Color(0.55, 0.62, 1.0), "unshaded": true },
 	"pad": { "texture": "pad" }, "skin": { "texture": "skin" },
 	"plants": { "texture": "plants", "unshaded": true, "scissor": true, "double": true },
 	"plants_night": { "texture": "plants", "color": Color(0.35, 0.6, 0.85), "unshaded": true, "scissor": true, "double": true },
@@ -36,6 +40,7 @@ const MATERIALS := {
 	"sparkle": { "texture": "sparkle", "unshaded": true, "add": true, "billboard": true },
 	"glow": { "texture": "glow", "unshaded": true, "add": true, "billboard": true },
 	"heart": { "texture": "heart", "unshaded": true, "scissor": true, "billboard": true },
+	"moods": { "texture": "moods", "unshaded": true, "scissor": true, "billboard": true },
 	"shadow": { "texture": "shadow", "unshaded": true, "alpha": true },
 	"faces": { "texture": "faces", "unshaded": true, "alpha": true },
 	"sky_meadow": { "texture": "sky_meadow", "unshaded": true, "sky": true },
@@ -61,7 +66,7 @@ func build(only: Array[String] = []) -> bool:
 	if only.is_empty() or "models" in only:
 		_build_models()
 	var ok := true
-	for name: String in ["meadow", "park", "night", "shop"]:
+	for name: String in ["meadow", "park", "night", "shop", "isle"]:
 		if only.is_empty() or name in only:
 			ok = await _build_area(name) and ok
 	return ok
@@ -79,6 +84,8 @@ func _material(name: String) -> StandardMaterial3D:
 		m.albedo_texture = load("res://textures/%s.png" % info.texture)
 	m.albedo_color = info.get("color", Color.WHITE)
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+	if info.get("vertex", false):
+		m.vertex_color_use_as_albedo = true
 	if info.get("unshaded", false):
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if info.get("alpha", false):
@@ -155,6 +162,8 @@ func _build_models() -> void:
 			var y := 0.09 + i * 0.038
 			k.sphere("aqua", Vector3(cos(a) * 0.165, y, sin(a) * 0.165), Vector3(0.035, 0.04, 0.035), 6, 4))
 
+	_build_village_models()
+
 	# The player.
 	_model("player_body", func(k: Kit) -> void:
 		k.lathe("aqua", [Vector2(0.0, 0.36), Vector2(0.17, 0.37), Vector2(0.2, 0.5), Vector2(0.17, 0.7), Vector2(0.1, 0.82), Vector2(0, 0.84)], 10)
@@ -230,6 +239,163 @@ func _build_models() -> void:
 		var b := Basis(Vector3.RIGHT, PI / 2)
 		k.lathe("gold", [Vector2(0, -0.03), Vector2(0.17, -0.03), Vector2(0.17, 0.03), Vector2(0, 0.03)], 12, Transform3D(b, Vector3.ZERO), Vector2.ONE, true)
 		k.lathe("lamp", [Vector2(0, -0.034), Vector2(0.11, -0.034), Vector2(0.11, 0.034), Vector2(0, 0.034)], 10, Transform3D(b, Vector3.ZERO), Vector2.ONE, true))
+
+
+## What grows and what is built on the island. Every model fits onto a tile of 2 x 2 m.
+func _build_village_models() -> void:
+	# For each kind of land: a plant without and one with its fruit, and something to collect.
+	_model("plant_1", func(k: Kit) -> void:
+		k.sphere("leaves", Vector3(0, 0.3, 0), Vector3(0.5, 0.36, 0.48), 9, 5)
+		k.sphere("leaves", Vector3(0.25, 0.42, 0.1), Vector3.ONE * 0.28, 7, 4))
+	_model("fruit_1", func(k: Kit) -> void:
+		for i in 7:
+			var a := i * 2.4
+			k.sphere("red", Vector3(cos(a) * 0.42, 0.28 + (i % 3) * 0.13, sin(a) * 0.4), Vector3.ONE * 0.08, 6, 4))
+	_model("plant_2", func(k: Kit) -> void:
+		for i in 5:
+			var a := TAU * i / 5
+			k.sphere("lime", Vector3(cos(a) * 0.36, 0.08, sin(a) * 0.36), Vector3(0.24, 0.05, 0.2), 7, 4)
+		k.ring("lime", Vector3(0, 0.05, 0), Vector2(0.3, 0.3), Vector2(0.025, 0.025), 10, 4))
+	_model("fruit_2", func(k: Kit) -> void:
+		for at: Vector3 in [Vector3(0.12, 0.17, 0.1), Vector3(-0.28, 0.15, -0.12)]:
+			k.sphere("mint", at, Vector3(0.22, 0.18, 0.2), 9, 6)
+			k.cylinder("wood", at + Vector3.UP * 0.16, 0.018, 0.07, 5))
+	_model("plant_3", func(k: Kit) -> void:
+		for m: Array in [[0.0, 0.0, 0.5], [0.3, 0.2, 0.34], [-0.28, 0.16, 0.3]]:
+			k.cylinder("cream", Vector3(m[0], 0, m[1]), 0.06 * m[2] * 2, m[2] * 0.8, 6, Vector2.ONE, -1.0, false))
+	_model("fruit_3", func(k: Kit) -> void:
+		for m: Array in [[0.0, 0.0, 0.5], [0.3, 0.2, 0.34], [-0.28, 0.16, 0.3]]:
+			k.lathe("glowcap", [Vector2(0.03, 0.72), Vector2(0.5, 0.68), Vector2(0.46, 0.86), Vector2(0.24, 1.04), Vector2(0, 1.08)], 9, Transform3D(Basis.from_scale(Vector3.ONE * m[2]), Vector3(m[0], 0, m[1]))))
+	_model("plant_4", func(k: Kit) -> void:
+		k.cylinder("wood", Vector3.ZERO, 0.05, 0.4, 5, Vector2.ONE, 0.03, false)
+		for i in 4:
+			var a := TAU * i / 4 + 0.4
+			k.sphere("leaves", Vector3(cos(a) * 0.22, 0.42, sin(a) * 0.22), Vector3(0.2, 0.08, 0.15), 7, 4))
+	_model("fruit_4", func(k: Kit) -> void:
+		for i in 5:
+			var a := TAU * i / 5
+			k.lathe("ember", [Vector2(0, 0.08), Vector2(0.045, 0.2), Vector2(0.06, 0.32), Vector2(0, 0.36)], 6, Transform3D(Basis(), Vector3(cos(a) * 0.27, 0, sin(a) * 0.27))))
+	_model("plant_5", func(k: Kit) -> void:
+		k.cylinder("wood", Vector3.ZERO, 0.04, 0.55, 5, Vector2.ONE, 0.03, false)
+		for i in 3:
+			var a := TAU * i / 3
+			k.sphere("mint", Vector3(cos(a) * 0.17, 0.3, sin(a) * 0.17), Vector3(0.15, 0.04, 0.1), 7, 4))
+	_model("fruit_5", func(k: Kit) -> void:
+		k.cylinder("cream", Vector3(0, 0.52, 0), 0.16, 0.12, 9)
+		k.sphere("pink", Vector3(0, 0.68, 0), Vector3(0.21, 0.12, 0.21), 9, 5)
+		k.sphere("red", Vector3(0, 0.82, 0), Vector3.ONE * 0.05, 6, 4))
+	_model("stuff_1", func(k: Kit) -> void: _tree(k, Vector3.ZERO, 0.75))
+	_model("stuff_2", func(k: Kit) -> void:
+		for s: Array in [[0.0, 0.0, 0.3], [0.32, 0.25, 0.18], [-0.3, 0.2, 0.2]]:
+			for i in 5:
+				var a := -0.9 + i * 0.45
+				k.sphere("pink" if i % 2 else "cream", Vector3(s[0] + sin(a) * s[2] * 0.6, cos(a) * s[2] * 0.55, s[1]), Vector3(0.24, 0.6, 0.3) * s[2], 6, 4))
+	_model("stuff_3", func(k: Kit) -> void:
+		for i in 4:
+			var tilt := Basis(Vector3(cos(i * 1.9), 0, sin(i * 1.9)), 0.4 if i else 0.0)
+			k.lathe("crystal", [Vector2(0.13, -0.1), Vector2(0.17, 0.55), Vector2(0, 0.95)], 5, Transform3D(tilt.scaled(Vector3.ONE * (0.6 + 0.35 * (i % 2))), Vector3.ZERO), Vector2.ONE, true))
+	_model("stuff_4", func(k: Kit) -> void:
+		_rock(k, Vector3(0, 0.25, 0), Vector3(0.55, 0.5, 0.5))
+		_rock(k, Vector3(0.45, 0.1, 0.35), Vector3.ONE * 0.25)
+		k.sphere("ember", Vector3(-0.1, 0.4, 0.42), Vector3(0.1, 0.16, 0.05), 6, 4))
+	_model("stuff_5", func(k: Kit) -> void:
+		k.cylinder("wood", Vector3.ZERO, 0.07, 0.8, 5, Vector2.ONE, -1.0, false)
+		for at: Vector3 in [Vector3(0, 1.0, 0), Vector3(0.32, 0.82, 0.1), Vector3(-0.3, 0.86, -0.08), Vector3(0.05, 0.85, -0.3)]:
+			k.sphere("fluff", at, Vector3(0.36, 0.3, 0.34), 8, 5))
+
+	_model("bench", func(k: Kit) -> void:
+		k.box("wood", Vector3(0, 0.32, 0), Vector3(1.3, 0.08, 0.42))
+		k.box("wood", Vector3(0, 0.62, -0.2), Vector3(1.3, 0.3, 0.07))
+		for side: float in [-0.5, 0.5]:
+			k.box("aqua", Vector3(side, 0.15, 0), Vector3(0.09, 0.3, 0.38)))
+	_model("lamp", func(k: Kit) -> void:
+		k.cylinder("white", Vector3.ZERO, 0.05, 1.5, 7, Vector2.ONE, 0.035, false)
+		k.cylinder("aqua", Vector3.ZERO, 0.16, 0.1, 9)
+		k.sphere("lamp", Vector3(0, 1.62, 0), Vector3.ONE * 0.18, 9, 6))
+	_model("flowerbed", func(k: Kit) -> void:
+		k.ring("wood", Vector3(0, 0.08, 0), Vector2(0.7, 0.5), Vector2(0.07, 0.09), 14, 5)
+		k.disc("leaves", Vector3(0, 0.1, 0), 1.0, 14, 1.0, Vector2(0.68, 0.48))
+		for i in 11:
+			var a := i * 2.4
+			var at := Vector3(cos(a) * 0.55, 0.1, sin(a) * 0.36) * Vector3(sqrt(i / 11.0), 1, sqrt(i / 11.0))
+			k.cylinder("lime", at, 0.012, 0.2, 4, Vector2.ONE, -1.0, false)
+			k.sphere(["pink", "yellow", "white", "orange"][i % 4], at + Vector3.UP * 0.24, Vector3(0.09, 0.05, 0.09), 7, 4))
+	_model("hut", func(k: Kit) -> void:
+		k.lathe("cream", [Vector2(0.72, 0), Vector2(0.78, 0.4), Vector2(0.7, 0.85)], 14, Transform3D(), Vector2(4, 1))
+		k.lathe("aqua", [Vector2(0.98, 0.75), Vector2(0.8, 1.05), Vector2(0.4, 1.4), Vector2(0.1, 1.62), Vector2(0, 1.68)], 14)
+		k.sphere("lime", Vector3(0, 1.7, 0), Vector3.ONE * 0.1, 7, 5)
+		k.sphere("navy", Vector3(0, 0.28, 0.66), Vector3(0.28, 0.4, 0.15), 9, 6)
+		k.sphere("lamp", Vector3(0.52, 0.55, 0.52), Vector3.ONE * 0.12, 7, 5))
+	_model("kitchen", func(k: Kit) -> void:
+		k.cylinder("stone", Vector3(-0.2, 0, 0), 0.48, 0.42, 12, Vector2.ONE, 0.44)
+		k.lathe("navy", [Vector2(0.2, 0.42), Vector2(0.4, 0.55), Vector2(0.42, 0.8), Vector2(0.36, 0.82)], 12, Transform3D(Basis(), Vector3(-0.2, 0, 0)))
+		k.disc("orange", Vector3(-0.2, 0.77, 0), 0.37, 12)
+		k.sphere("ember", Vector3(-0.2, 0.2, 0.42), Vector3(0.18, 0.14, 0.08), 7, 4)
+		k.box("wood", Vector3(0.6, 0.45, 0), Vector3(0.5, 0.07, 0.8))
+		for z: float in [-0.3, 0.3]:
+			k.box("wood", Vector3(0.6, 0.2, z), Vector3(0.08, 0.42, 0.08))
+		k.sphere("red", Vector3(0.6, 0.54, 0.1), Vector3.ONE * 0.08, 6, 4)
+		k.sphere("lime", Vector3(0.65, 0.55, -0.15), Vector3.ONE * 0.1, 7, 4))
+	_model("workshop", func(k: Kit) -> void:
+		k.box("wood", Vector3(0, 0.5, 0.1), Vector3(1.4, 0.1, 0.65))
+		for side: float in [-0.6, 0.6]:
+			k.box("wood", Vector3(side, 0.24, 0.1), Vector3(0.1, 0.48, 0.55))
+			k.cylinder("white", Vector3(side * 1.15, 0, -0.45), 0.045, 1.5, 6, Vector2.ONE, -1.0, false)
+		k.grid("stripes_red", 4, 2, func(x: float, y: float) -> Vector3: return Vector3((x - 0.5) * 1.7, 1.55 - y * 0.35, -0.6 + y * 1.1), func(_x: float, _y: float) -> Vector3: return Vector3(0, 1, 0.3).normalized(), func(x: float, y: float) -> Vector2: return Vector2(x * 3, y))
+		k.box("stone", Vector3(-0.35, 0.63, 0.1), Vector3(0.24, 0.16, 0.2))
+		k.sphere("gold", Vector3(0.3, 0.62, 0.15), Vector3.ONE * 0.08, 7, 4))
+	_model("bath", func(k: Kit) -> void:
+		k.lathe("tiles_blue", [Vector2(0.95, 0), Vector2(0.95, 0.36)], 18, Transform3D(), Vector2(6, 0.5))
+		k.ring("white", Vector3(0, 0.36, 0), Vector2(0.9, 0.9), Vector2(0.08, 0.06), 18, 6)
+		k.disc("water", Vector3(0, 0.3, 0), 0.88, 18, 0.6)
+		k.disc("sea", Vector3(0, 0.1, 0), 0.9, 18))
+	_model("piano", func(k: Kit) -> void:
+		k.box("white", Vector3(0, 0.5, -0.15), Vector3(1.2, 0.95, 0.4))
+		k.box("white", Vector3(0, 0.55, 0.16), Vector3(1.2, 0.1, 0.3))
+		k.box("cream", Vector3(0, 0.61, 0.18), Vector3(1.1, 0.03, 0.22))
+		for i in 7:
+			k.box("navy", Vector3(-0.45 + i * 0.15, 0.63, 0.14), Vector3(0.05, 0.04, 0.13))
+		k.box("gold", Vector3(0, 0.98, -0.15), Vector3(1.24, 0.04, 0.44))
+		k.cylinder("aqua", Vector3(0, 0, 0.62), 0.2, 0.3, 10))
+	_model("studio", func(k: Kit) -> void:
+		k.cylinder("wood", Vector3.ZERO, 0.5, 0.16, 12)
+		_rock(k, Vector3(0, 0.62, 0), Vector3(0.36, 0.5, 0.34))
+		k.box("wood", Vector3(0.65, 0.2, 0.3), Vector3(0.35, 0.4, 0.3))
+		k.cylinder("stone", Vector3(0.65, 0.4, 0.3), 0.03, 0.25, 5))
+	_model("telescope", func(k: Kit) -> void:
+		for i in 3:
+			var a := TAU * i / 3
+			k.sweep("wood", [Vector3(cos(a) * 0.4, 0, sin(a) * 0.4), Vector3(0, 0.85, 0)], [Vector2(-0.03, 0), Vector2(0, 0.03), Vector2(0.03, 0), Vector2(0, -0.03), Vector2(-0.03, 0)], Vector2.ONE, true)
+		var tube := Transform3D(Basis(Vector3.RIGHT, 0.85), Vector3(0, 0.95, 0))
+		k.lathe("aqua", [Vector2(0.09, -0.35), Vector2(0.09, 0.1), Vector2(0.13, 0.14), Vector2(0.13, 0.6)], 10, tube)
+		k.lathe("gold", [Vector2(0.145, 0.52), Vector2(0.145, 0.62), Vector2(0, 0.62)], 10, tube, Vector2.ONE, true))
+	_model("site", func(k: Kit) -> void:
+		for x: float in [-0.7, 0.7]:
+			for z: float in [-0.7, 0.7]:
+				k.cylinder("orange", Vector3(x, 0, z), 0.05, 0.55, 6)
+			k.box("yellow", Vector3(x, 0.42, 0), Vector3(0.03, 0.08, 1.4))
+			k.box("yellow", Vector3(0, 0.42, x), Vector3(1.4, 0.08, 0.03))
+		for i in 3:
+			k.cylinder("wood", Vector3(-0.35 + i * 0.3, 0.02, -0.1), 0.1, 0.3, 6))
+	_model("plinth", func(k: Kit) -> void:
+		k.cylinder("white", Vector3.ZERO, 0.42, 0.1, 14)
+		k.cylinder("white", Vector3(0, 0.1, 0), 0.34, 0.3, 14))
+	_model("grave", func(k: Kit) -> void:
+		k.sphere("stone", Vector3(0, 0.22, 0), Vector3(0.32, 0.42, 0.14), 10, 6)
+		k.sphere("aqua", Vector3(0, 0.36, 0.13), Vector3(0.07, 0.1, 0.03), 7, 4)
+		for i in 5:
+			k.sphere(["pink", "white"][i % 2], Vector3(-0.35 + i * 0.17, 0.06, 0.25), Vector3(0.07, 0.05, 0.07), 6, 4))
+	_model("watergun", func(k: Kit) -> void:
+		k.sphere("orange", Vector3(0, 0.0, -0.1), Vector3(0.2, 0.2, 0.3), 9, 6)
+		k.lathe("yellow", [Vector2(0.1, 0), Vector2(0.09, 0.6), Vector2(0.14, 0.7), Vector2(0.11, 0.72)], 10, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, 0.1)))
+		k.sphere("aqua", Vector3(0, 0.26, -0.12), Vector3(0.16, 0.14, 0.2), 8, 5))
+	_model("gunstand", func(k: Kit) -> void:
+		k.cylinder("white", Vector3.ZERO, 0.36, 0.12, 14)
+		k.cylinder("aqua", Vector3(0, 0.1, 0), 0.09, 0.62, 8))
+	_model("glowcap", func(k: Kit) -> void:
+		k.cylinder("cream", Vector3.ZERO, 0.045, 0.14, 6)
+		k.lathe("glowcap", [Vector2(0.03, 0.12), Vector2(0.15, 0.12), Vector2(0.12, 0.2), Vector2(0, 0.25)], 9))
+	_model("pepper", func(k: Kit) -> void: k.lathe("ember", [Vector2(0, 0), Vector2(0.05, 0.1), Vector2(0.075, 0.22), Vector2(0, 0.27)], 7))
 
 
 #endregion
@@ -450,7 +616,7 @@ func _build_area(name: String) -> bool:
 	_random.seed = hash(name)
 	_root = Node3D.new()
 	_root.name = name.to_pascal_case()
-	_root.set_script(AreaScript)
+	_root.set_script(IsleScript if name == "isle" else AreaScript)
 	_static = Node3D.new()
 	_add(_static, "Static")
 
@@ -490,10 +656,18 @@ func _build_area(name: String) -> bool:
 		sun.rotation_degrees = area.sun_angle
 		sun.light_color = area.sun
 		sun.light_energy = area.sun_energy
-		sun.light_bake_mode = Light3D.BAKE_STATIC
+		sun.light_bake_mode = Light3D.BAKE_DISABLED if area.has("dynamic") else Light3D.BAKE_STATIC
 		sun.light_angular_distance = 1.5
 		sun.light_specular = 0.0
 		_add(sun, "Sun")
+
+	if area.has("dynamic"):
+		# Nothing to bake, everything can change.
+		var moving := PackedScene.new()
+		moving.pack(_root)
+		ResourceSaver.save(moving, _folder + ".tscn")
+		_root.free()
+		return true
 
 	var gi := LightmapGI.new()
 	gi.quality = LightmapGI.BAKE_QUALITY_MEDIUM
@@ -818,6 +992,28 @@ func _build_shop(_area: Dictionary) -> void:
 		lamps.cylinder("white", at + Vector3.UP * 0.2, 0.02, 1.6, 5, Vector2.ONE, -1.0, false)
 		_light(at - Vector3.UP * 0.45, Color(1.0, 0.95, 0.85), 1.5, 7.5)
 	_dynamic(lamps, "Lamps")
+
+
+## Only the sky and the sea. The land is data, see scripts/isle.gd.
+func _describe_isle() -> Dictionary:
+	return {
+		"title": "Sprout Isle", "music": "meadow.ogg", "limit": 13.0, "pad": Vector3(-1, 0, 5), "spawn": Vector3(-1, 0, 2.5), "dynamic": true,
+		"pools": [], "blockers": [], "horizon": Color(0.86, 0.96, 0.98), "ambient": Color(0.72, 0.86, 1.0), "ambient_energy": 0.62,
+		"sun": Color(1.0, 0.96, 0.84), "sun_energy": 0.75, "sun_angle": Vector3(-52, 38, 0),
+		"height": func(_x: float, _z: float) -> float: return 0.3,
+	}
+
+
+func _build_isle(_area: Dictionary) -> void:
+	_sky("sky_meadow")
+	for part: Array in [["sea", "Seabed", -0.75, 4.0], ["water", "Water", 0.0, 3.0]]:
+		var k := Kit.new()
+		var count := int(60.0 / part[3])
+		k.grid(part[0], count, count,
+			func(x: float, y: float) -> Vector3: return Vector3((x - 0.5) * count * part[3], 0, (y - 0.5) * count * part[3]),
+			func(_x: float, _y: float) -> Vector3: return Vector3.UP,
+			func(x: float, y: float) -> Vector2: return Vector2(x, y) * count * part[3] / 4.0)
+		_dynamic(k, part[1], Vector3(0, part[2], 0))
 
 
 #endregion

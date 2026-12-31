@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://vw0ani04o786"]
+
+[ext_resource type="Texture2D" uid="uid://bv6p4xxb2q04n" path="res://textures/moods.png" id="1_v4sag"]
+
+[resource]
+resource_name = "moods"
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 1
+albedo_texture = ExtResource("1_v4sag")
+billboard_mode = 1
+billboard_keep_scale = true

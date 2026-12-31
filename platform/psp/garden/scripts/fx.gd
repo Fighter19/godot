@@ -2,7 +2,7 @@ class_name GardenEffects
 extends Node3D
 ## Small billboards: bubbles, sparkles, hearts, drops. One MultiMesh for each kind.
 
-const LIMIT := 18
+const LIMIT := 26
 
 class Kind:
 	var node := MultiMeshInstance3D.new()
@@ -49,6 +49,16 @@ func emit(name: String, at: Vector3, count := 1, spread := 0.2, speed := Vector3
 		kind.speeds.append(speed + offset * speed.length() * 0.7)
 		kind.lives.append(life * (0.7 + randf() * 0.6))
 		kind.sizes.append(size * (0.6 + randf() * 0.8))
+
+
+## Exactly along the speed, for jets of water.
+func stream(name: String, at: Vector3, speed: Vector3, life: float, size: float) -> void:
+	var kind: Kind = _kinds[name]
+	if kind.lives.size() < LIMIT:
+		kind.positions.append(at)
+		kind.speeds.append(speed)
+		kind.lives.append(life)
+		kind.sizes.append(size)
 
 
 func clear() -> void:

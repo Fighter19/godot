@@ -1,0 +1,63 @@
+[gd_scene format=3 uid="uid://cu6eq36kbbqb0"]
+
+[ext_resource type="Script" uid="uid://bipkk53qblr1e" path="res://scripts/isle.gd" id="1_pyixi"]
+[ext_resource type="AudioStream" uid="uid://cym6q1v4v8e67" path="res://sounds/meadow.ogg" id="2_b61vl"]
+[ext_resource type="ArrayMesh" uid="uid://dieoh1xiequvy" path="res://areas/isle/sky.res" id="3_gwdru"]
+[ext_resource type="ArrayMesh" uid="uid://bgke7sej301ug" path="res://areas/isle/seabed.res" id="4_ci1wi"]
+[ext_resource type="ArrayMesh" uid="uid://cjkftqob4s2aq" path="res://areas/isle/water.res" id="5_30to8"]
+
+[sub_resource type="Environment" id="Environment_0xl1d"]
+background_mode = 1
+background_color = Color(0.86, 0.96, 0.98, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.86, 1, 1)
+ambient_light_energy = 0.62
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.86, 0.96, 0.98, 1)
+fog_density = 1.0
+fog_sky_affect = 0.0
+fog_depth_begin = 12.0
+fog_depth_end = 60.0
+
+[node name="Isle" type="Node3D" unique_id=1390237423]
+script = ExtResource("1_pyixi")
+title = "Sprout Isle"
+music = ExtResource("2_b61vl")
+spawn = Vector3(-1, 0, 2.5)
+pad = Vector3(-1, 0.3, 5)
+limit = 13.0
+heights = PackedFloat32Array()
+pools = PackedFloat32Array()
+blockers = PackedFloat32Array()
+slide = PackedVector3Array()
+stands = PackedVector3Array()
+
+[node name="Static" type="Node3D" parent="." unique_id=310343567]
+
+[node name="Sky" type="MeshInstance3D" parent="." unique_id=661095585]
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("3_gwdru")
+
+[node name="Seabed" type="MeshInstance3D" parent="." unique_id=797018024]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.75, 0)
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("4_ci1wi")
+
+[node name="Water" type="MeshInstance3D" parent="." unique_id=635273047]
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("5_30to8")
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=1164965185]
+environment = SubResource("Environment_0xl1d")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1928372550]
+transform = Transform3D(0.7880108, -0.48514786, 0.37903908, 0, 0.6156615, 0.7880107, -0.6156615, -0.62096095, 0.4851479, 0, 0, 0)
+light_color = Color(1, 0.96, 0.84, 1)
+light_energy = 0.75
+light_angular_distance = 1.5
+light_specular = 0.0
+light_bake_mode = 0

@@ -12,6 +12,11 @@ var hint := "":
 		if value != hint:
 			hint = value
 			_page.queue_redraw()
+var clock := "":
+	set(value):
+		if value != clock:
+			clock = value
+			_page.queue_redraw()
 var fade := 0.0: # White, for the teleporter.
 	set(value):
 		fade = value
@@ -40,6 +45,12 @@ var _title := ""
 var _entries := []
 var _lines := []
 var _pets: Array[Dictionary] = []
+var _sheet := 0 # Which page about a creature.
+var _speaker := {}
+var _speech := PackedStringArray()
+var _whisper := ""
+var _whisperer := {}
+var _whisper_time := 0.0
 var _done := Callable()
 var _repeat := 0.0
 
@@ -68,12 +79,45 @@ func toast(text: String) -> void:
 	_page.queue_redraw()
 
 
+## Something said nearby, not to the player.
+func whisper(who: Dictionary, text: String) -> void:
+	_whisperer = who
+	_whisper = text
+	_whisper_time = 3.0 + text.length() * 0.035
+	_page.queue_redraw()
+
+
+## A conversation. entries are the answers one can give.
+func open_talk(speaker: Dictionary, text: String, entries: Array, done: Callable) -> void:
+	_speaker = speaker
+	_speech = _wrap(text, 268 if entries.size() > 1 else 420, 13)
+	_entries = entries
+	selected = clampi(selected, 0, entries.size() - 1)
+	_whisper_time = 0.0
+	_open(done)
+
+
+func _wrap(text: String, width: float, size: int) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	var line := ""
+	for word in text.split(" ", false):
+		var longer := line + " " + word if line else word
+		if _font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			lines.append(line)
+			line = word
+		else:
+			line = longer
+	lines.append(line)
+	return lines
+
+
 func is_open() -> bool:
 	return _done.is_valid()
 
 
 ## entries: dictionaries with text, note, icon, right, coin and off. done gets an index, or -1.
 func open_menu(title: String, entries: Array, done: Callable) -> void:
+	_speaker = {}
 	_title = title
 	_entries = entries
 	selected = clampi(selected, 0, entries.size() - 1)
@@ -81,12 +125,15 @@ func open_menu(title: String, entries: Array, done: Callable) -> void:
 
 
 func open_status(pets: Array[Dictionary], index: int, done: Callable) -> void:
+	_speaker = {}
 	_pets = pets
+	_sheet = 0
 	selected = index
 	_open(done)
 
 
 func open_text(title: String, lines: Array, done: Callable) -> void:
+	_speaker = {}
 	_title = title
 	_lines = lines
 	_open(done)
@@ -105,6 +152,7 @@ func _close(index: int) -> void:
 	_entries = []
 	_lines = []
 	_pets = []
+	_speaker = {}
 	Game.play("select" if index >= 0 else "cancel")
 	_page.queue_redraw()
 	done.call(index)
@@ -114,6 +162,10 @@ func _process(delta: float) -> void:
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		if _toast_time <= 0.0:
+			_page.queue_redraw()
+	if _whisper_time > 0.0:
+		_whisper_time -= delta
+		if _whisper_time <= 0.0:
 			_page.queue_redraw()
 	if not is_open():
 		return
@@ -128,6 +180,13 @@ func _process(delta: float) -> void:
 		_close(selected if not _entries.is_empty() else -1)
 		return
 	var count := maxi(_entries.size(), _pets.size())
+	if not _pets.is_empty():
+		var turn := int(Input.is_action_just_pressed("right")) - int(Input.is_action_just_pressed("left"))
+		if turn:
+			_sheet = posmod(_sheet + turn, 3)
+			Game.play("select", 1.2, -6.0)
+			_page.queue_redraw()
+			return
 	var step := int(Input.is_action_just_pressed("down") or Input.is_action_just_pressed("right")) - int(Input.is_action_just_pressed("up") or Input.is_action_just_pressed("left"))
 	if step and count:
 		selected = posmod(selected + step, count)
@@ -152,18 +211,30 @@ func _draw_page() -> void:
 	_page.draw_style_box(_panel, Rect2(WIDTH - width - 8, 8, width, 26))
 	_icon(8, Vector2(WIDTH - width - 4, 11), 20)
 	_text(Vector2(WIDTH - width + 20, 26), coins, 14)
+	if clock:
+		_page.draw_style_box(_panel, Rect2(8, 8, 118, 26))
+		_text(Vector2(20, 26), clock, 13)
 
 	if _toast_time > 0.0:
 		width = _font.get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28
 		_page.draw_style_box(_green, Rect2((WIDTH - width) / 2, 40 if not is_open() else 8, width, 26))
 		_text(Vector2((WIDTH - width) / 2 + 14, 58 if not is_open() else 26), _toast)
+	if _whisper_time > 0.0 and not is_open():
+		var lines := _wrap(_whisper, 330, 12)
+		var top := HEIGHT - (56.0 if hint else 22.0) - lines.size() * 15
+		_page.draw_style_box(_dark, Rect2(60, top, 360, lines.size() * 15 + 12))
+		_text(Vector2(8 + 60, top - 3), _whisperer.name, 11, Color(_whisperer.color).lightened(0.4))
+		for i in lines.size():
+			_text(Vector2(74, top + 17 + i * 15), lines[i], 12)
 	if hint:
 		width = _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28
 		_page.draw_style_box(_dark, Rect2((WIDTH - width) / 2, HEIGHT - 36, width, 26))
 		_text(Vector2((WIDTH - width) / 2 + 14, HEIGHT - 18), hint)
 	if not is_open():
 		return
-	if not _entries.is_empty():
+	if not _speaker.is_empty():
+		_draw_talk()
+	elif not _entries.is_empty():
 		_draw_menu()
 	elif not _pets.is_empty():
 		_draw_pet(_pets[selected])
@@ -188,10 +259,34 @@ func _draw_menu() -> void:
 			_icon(entry.icon, Vector2(108, y + 2), 24, tint)
 		_text(Vector2(140 if entry.has("icon") else 114, y + 19), entry.text, 14, tint)
 		var right: String = entry.get("right", "")
-		_text(Vector2(270, y + 19), right, 14, tint, 82 if entry.has("coin") else 100, HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(Vector2(200, y + 19), right, 14 if right.length() < 14 else 12, tint, 152 if entry.has("coin") else 170, HORIZONTAL_ALIGNMENT_RIGHT)
 		if entry.has("coin"):
 			_icon(8, Vector2(356, y + 5), 18, tint)
 	_text(Vector2(108, 238), _entries[selected].note, 12)
+
+
+func _draw_talk() -> void:
+	var rows := mini(_entries.size(), 5)
+	var many := _entries.size() > 1
+	var height := maxf(34.0 + _speech.size() * 17.0, 24.0 + rows * 19.0 if many else 0.0)
+	var top := HEIGHT - height - 8
+	_page.draw_style_box(_panel, Rect2(10, top, 460, height))
+	_page.draw_circle(Vector2(30, top + 16), 7, Color(_speaker.color))
+	_text(Vector2(42, top + 21), _speaker.name, 15)
+	var known: String = Game.life.title(_speaker) if _speaker.has("genes") else _speaker.get("role", "")
+	_text(Vector2(46 + _font.get_string_size(_speaker.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, top + 21), known, 11, Color(0.85, 0.97, 1.0))
+	for i in _speech.size():
+		_text(Vector2(24, top + 41 + i * 17), _speech[i])
+	if not many:
+		_text(Vector2(440, top + height - 9), "X", 11, Color(0.8, 1.0, 0.6))
+		return
+	var first := clampi(selected - 2, 0, maxi(_entries.size() - 5, 0))
+	for row in rows:
+		var entry: Dictionary = _entries[first + row]
+		var y := top + 12 + row * 19
+		if first + row == selected:
+			_page.draw_style_box(_green, Rect2(302, y - 2, 162, 21))
+		_text(Vector2(312, y + 13), entry.text, 12, Color(1, 1, 1, 0.55) if entry.get("off", false) else Color.WHITE)
 
 
 func _bar(at: Vector2, label: String, value: float, color: Color) -> void:
@@ -209,16 +304,69 @@ func _draw_pet(pet: Dictionary) -> void:
 	if pet.egg > 0.0:
 		_text(Vector2(110, 110), "Still an egg. Stay close and keep it warm.")
 		_bar(Vector2(110, 130), "Hatching", pet.egg / Puddling.HATCH_SECONDS, Color(1, 0.8, 0.3))
-	else:
-		_bar(Vector2(110, 82), "Mood", pet.mood / 100.0, Color(1, 0.45, 0.65))
-		_bar(Vector2(110, 101), "Tummy", pet.food / 100.0, Color(1, 0.65, 0.2))
-		_bar(Vector2(110, 120), "Clean", pet.clean / 100.0, Color(0.5, 0.95, 1))
-		_bar(Vector2(110, 139), "Friendship", pet.bond / 100.0, Color(1, 0.85, 0.3))
+	elif _sheet == 0:
+		_text(Vector2(110, 86), "%s, %d days old. Inside: %s." % [Game.life.STAGES[pet.stage], int(pet.age), GardenTalk.weather(pet)], 11, Color(0.85, 0.97, 1.0))
+		_bar(Vector2(110, 94), "Mood", pet.mood / 100.0, Color(1, 0.45, 0.65))
+		_bar(Vector2(110, 111), "Tummy", pet.food / 100.0, Color(1, 0.65, 0.2))
+		_bar(Vector2(110, 128), "Clean", pet.clean / 100.0, Color(0.5, 0.95, 1))
+		_bar(Vector2(110, 145), "Company", pet.company / 100.0, Color(0.7, 0.75, 1))
+		_bar(Vector2(110, 162), "Worries", pet.stress / 100.0, Color(0.62, 0.5, 0.95))
+		_bar(Vector2(110, 179), "Friendship", pet.bond / 100.0, Color(1, 0.85, 0.3))
 		var level := Game.swim_level(pet)
-		_bar(Vector2(110, 164), "Swimming", 1.0 if level == 5 else fmod(pet.swim, 20.0) / 20.0, Color(0.55, 0.95, 0.35))
-		_text(Vector2(110, 196), "%s, level %d" % [Puddling.SWIM_NAMES[level], level], 14)
-		_text(Vector2(250, 196), "Slides: %d" % pet.slides, 12, Color.WHITE, 124, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(110, 238), "%d of %d   Up / Down: next" % [selected + 1, _pets.size()], 12)
+		_bar(Vector2(110, 196), "Swimming", 1.0 if level == 5 else fmod(pet.swim, 20.0) / 20.0, Color(0.55, 0.95, 0.35))
+		_text(Vector2(348, 206), str(level), 12)
+	elif _sheet == 1:
+		_draw_life(pet)
+	else:
+		_draw_circle_of_friends(pet)
+	_text(Vector2(110, 238), "%d of %d   Up / Down: next   Left / Right: more" % [selected + 1, _pets.size()], 11)
+
+
+## Some things one only learns about friends.
+func _draw_life(pet: Dictionary) -> void:
+	var life := Game.life
+	var lines: Array[String] = []
+	if pet.role:
+		lines.append("Role: %s, %s%s" % [pet.role, life.rank(life.skill(pet, pet.role)), " (junior)" if pet.senior else ""])
+	elif pet.stage == 0:
+		lines.append("Too young for a role")
+	if pet.hobby:
+		lines.append("Hobby: %s, %s" % [pet.hobby, life.rank(life.skill(pet, pet.hobby))])
+	lines.append("Dream: " + life.GOALS[pet.goal].trim_prefix("to "))
+	lines.append("   %s" % ("It came true!" if pet.reached else "%d %% there" % int(minf(life.goal_progress(pet), 1.0) * 100)))
+	lines.append("Fear: " + (life.FEARS[pet.fear] if pet.bond >= 15.0 or pet.stage == 0 else "? (not close enough yet)"))
+	lines.append("Loves: " + (Game.item_name(pet.likes) if pet.bond >= 10.0 else "?"))
+	for mind: String in pet.minds:
+		if pet.bond < 25.0:
+			lines.append("There is more to know about %s." % pet.name)
+			break
+		var info: Dictionary = life.MINDS[mind]
+		for line in _wrap("%s. %s Helps: %s" % [info.name, info.about, info.helps], 262, 11):
+			lines.append(line)
+	for i in mini(lines.size(), 9):
+		_text(Vector2(110, 88 + i * 16), lines[i], 12 if i < 6 else 11)
+
+
+func _draw_circle_of_friends(pet: Dictionary) -> void:
+	var life := Game.life
+	var known := life.people.filter(func(o: Dictionary) -> bool: return pet.bonds.has(o.id))
+	known.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return pet.bonds[a.id] > pet.bonds[b.id])
+	for i in mini(known.size(), 4):
+		var felt: float = pet.bonds[known[i].id]
+		_page.draw_circle(Vector2(117, 85 + i * 17), 5, Color(known[i].color))
+		var what: String = "partner" if pet.partner == known[i].id else ("crush" if pet.crush == known[i].id and pet.bond > 20.0 else ("close friend" if felt > 60.0 else ("friend" if felt > 25.0 else ("trouble" if felt < -15.0 else "knows"))))
+		_text(Vector2(128, 90 + i * 17), known[i].name, 12)
+		_text(Vector2(200, 90 + i * 17), what, 12)
+		_page.draw_rect(Rect2(290, 81 + i * 17, 84, 9), Color(0, 0.15, 0.35, 0.6))
+		_page.draw_rect(Rect2(332, 82 + i * 17, 41 * felt / 100.0, 7), Color(1, 0.5, 0.65) if felt > 0.0 else Color(0.45, 0.5, 0.75))
+	if known.is_empty():
+		_text(Vector2(110, 90), "Knows nobody yet.", 12)
+	_text(Vector2(110, 166), "Known for:", 12, Color(0.85, 0.97, 1.0))
+	var feats: Array = pet.feats.slice(-3)
+	if feats.is_empty():
+		feats = ["A life still to be written"]
+	for i in feats.size():
+		_text(Vector2(118, 182 + i * 15), "%s" % feats[i], 11, Color.WHITE, 262)
 
 
 func _draw_loading() -> void:
