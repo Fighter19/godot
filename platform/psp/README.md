@@ -1,0 +1,281 @@
+# Godot on the PlayStation Portable
+
+This platform runs Godot 4 projects on the PSP as homebrew (custom firmware required). It is
+a 2D port: the renderer draws canvas items with the PSP's Graphics Engine (GE) and everything
+3D is compiled out.
+
+- [What works](#what-works)
+- [Building the template](#building-the-template)
+- [Making a game](#making-a-game)
+- [Rules for a fast game](#rules-for-a-fast-game)
+- [Differences from other platforms](#differences-from-other-platforms)
+- [How the port works, and why](#how-the-port-works-and-why)
+- [Debugging](#debugging)
+- [Testing status](#testing-status)
+
+## What works
+
+| Area | State |
+| --- | --- |
+| Hardware | PSP-2000, 3000, Go and Street with 64 MB. **The PSP-1000 is not supported**, 24 MB can't hold the engine |
+| Scripting | GDScript. No C#, no GDExtension |
+| 2D drawing | Sprites, animated sprites, tiles, text, nine patches, polygons, lines, `_draw()`, meshes, multimeshes, `CPUParticles2D`, parallax, clipping rectangles, blend modes, stretch modes |
+| `SubViewport` | Up to 512x512, limited by about 900 KiB of free video memory. Transparent ones only have on/off alpha |
+| Shaders, 2D lights | Not possible: the GE has no shaders. Only the `blend_*` render mode of a canvas shader is used |
+| Physics | Godot Physics 2D |
+| Audio | WAV, QOA/ADPCM and Ogg Vorbis, buses and effects, mixed in software |
+| Input | All buttons and the analog nub, as joypad 0 |
+| Files | `res://` from a PCK, `user://` in a `userdata` folder next to the EBOOT |
+| UI | All common controls. Editor-like ones are left out to save memory, see [the build profile](#memory) |
+| Networking, threads, navigation, video | Not included |
+
+## Building the template
+
+1. Install the [PSPDEV toolchain](https://github.com/pspdev/pspdev) and set `PSPDEV`. This
+   port was written with its GCC 15.2 release.
+2. From the root of the repository:
+
+```bash
+export PSPDEV=/usr/local/pspdev
+export PATH="$PSPDEV/bin:$PATH"
+```
+
+```bash
+scons platform=psp target=template_release scu_build=yes
+```
+
+The result is `bin/godot.psp.template_release.mips32.nothreads.EBOOT.PBP`. Use
+`target=template_debug` for a build with full error checks, script backtraces and a log file.
+`scu_build=yes` is optional and only makes the compilation several times faster.
+
+Options of this platform:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `psp_stack_size` | 512 | Main thread stack in KiB. GDScript recursion lives here |
+| `psp_kernel_reserve` | 1024 | KiB kept out of the heap, for thread stacks and kernel objects |
+| `psp_map` | no | Write `bin/godot.psp.map` to see what takes up space |
+| `psp_title` | Godot Engine | Title of the bare template, `package.py` replaces it |
+| `build_profile` | `platform/psp/psp.gdbuild` | Classes left out. Pass `build_profile=` to keep them all |
+
+## Making a game
+
+You need a desktop editor built from the same commit as the template, because PCKs and
+compiled scripts are not compatible between versions.
+
+```bash
+python platform/psp/package.py path/to/project path/to/godot_editor
+```
+
+This imports the project, exports it and writes a folder with `EBOOT.PBP` (the engine, with
+your title and icon) and `EBOOT.pck` (your game). Copy the folder to `/PSP/GAME/` on the Memory
+Stick. The toolchain is not needed for this step. `--icon` takes a 144x80 PNG, `--background` a
+480x272 one, and `--single-file` puts the PCK into the EBOOT.
+
+The first run adds an export preset named **PSP** to the project if there is none. It is a
+Linux preset, since the editor has no PSP exporter: only its resource filters matter.
+
+`platform/psp/sample` is a small project to start from, with a player, physics, sound,
+particles, a `SubViewport` and a save file.
+
+Recommended project settings:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Display > Window > Size | 480x272 | The size of the LCD, drawn 1:1 without a copy |
+| Audio > Driver > Mix Rate | 22050 | Mixing costs CPU per sample, the hardware resamples for free |
+| Audio > Driver > Output Latency | 60 or more | Frames longer than this make gaps in the sound |
+| Physics > Common > Physics Ticks per Second | 30 if you can | Halves the physics cost. Combine it with physics interpolation |
+
+Any of these can be set for the PSP only: *Project Settings > Add Feature Override* with the
+custom feature `psp`. Scripts can check `OS.has_feature("psp")`.
+
+Buttons map by position, like on any other pad:
+
+| PSP | Godot |
+| --- | --- |
+| Cross, Circle, Square, Triangle | `JOY_BUTTON_A`, `B`, `X`, `Y` |
+| L, R | `JOY_BUTTON_LEFT_SHOULDER`, `RIGHT_SHOULDER` |
+| Start, Select | `JOY_BUTTON_START`, `BACK` |
+| D-pad | `JOY_BUTTON_DPAD_*` |
+| Analog nub | `JOY_AXIS_LEFT_X`, `LEFT_Y` |
+| HOME, then "Yes" | `NOTIFICATION_WM_CLOSE_REQUEST` |
+
+### Textures
+
+- 512x512 is the largest texture the GE can read. Larger ones are shrunk with a warning, so
+  split large images and keep atlases below that.
+- Memory use depends on the number of colours, which the loader counts: up to 16 colours take
+  4 bits per pixel, up to 256 take 8, anything else 32. A 512x512 image is 128 KiB, 256 KiB or
+  1 MiB. Reducing sprites to 256 colours in an image editor is the best optimisation there is.
+- For photos and backgrounds with many colours, import as *VRAM Compressed*: 4 bits per pixel
+  (8 with alpha), used as they are by the GE. Do not use it for pixel art.
+- Widths and heights are padded to powers of two in memory. 256x128 is good, 260x130 takes
+  four times as much.
+- `rendering/psp/16_bit_textures=true` stores the remaining 32-bit textures with 16.
+- Mipmaps are not used.
+
+## Rules for a fast game
+
+1. **GDScript `float` is slow.** The FPU only handles single precision, a script's `float` is
+   a double and each operation is a library call. `Vector2`, `Color` and `Transform2D` are
+   single precision and calculate on the FPU. Prefer `velocity * delta` with vectors over
+   component by component maths, and `int` over `float`.
+2. **Few draw calls.** Consecutive items with the same texture and blend mode become one.
+   Atlases help, and so do groups of nodes that share a texture.
+3. **Do not rotate what does not rotate.** Axis aligned sprites take two vertices, others six.
+4. **Watch overdraw.** The GE fills the screen quickly when it samples 4 or 8 bit textures,
+   and slowly for many layers of large, blended 32-bit ones.
+5. **WAV over Ogg for short sounds**, and one Ogg stream at a time for music. Vorbis decoding
+   uses floating point on the CPU.
+6. **Load up front.** A Memory Stick reads a few MB per second, and there is no background
+   loading. Do not call `load()` in the middle of the action.
+7. `Performance` monitors, `OS.get_memory_info()` and *Debug > draw calls* style counters work,
+   use them on the console.
+
+## Differences from other platforms
+
+- **No threads.** `Thread`, `WorkerThreadPool` and `ResourceLoader.load_threaded_request` run
+  on the main thread or fail, as in Godot's other `threads=no` builds.
+- **Shaders compile to nothing.** A `ShaderMaterial` is accepted, but only `blend_add`,
+  `blend_sub`, `blend_mul` and `blend_premul_alpha` have an effect. `CanvasModulate`,
+  `modulate` and `self_modulate` work.
+- **Colours clamp at 1.0.** No overbright `modulate`.
+- **`CanvasGroup` and `clip_children`** draw their children without the group effect. Use
+  `Control.clip_contents` for clipping, which is a hardware scissor rectangle.
+- **Lights, occluders, normal maps, `GPUParticles2D`, `Polygon2D` with a skeleton, MSDF fonts
+  and subpixel font antialiasing** have no effect or are drawn plain. Use `CPUParticles2D`.
+- **`subtract` blending** ignores the alpha of what is behind, as there is none on the screen.
+- **Mirrored repeat** repeats without mirroring.
+- **Textures that are not powers of two repeat** through extra sprites, one per repetition.
+- **Clock and randomness:** `Crypto` is missing, and `OS.get_entropy()` is a clock seeded
+  generator. Do not use it for security.
+- **Suspend:** the console may sleep at any time. Files are reopened after it. There is no
+  notification for it yet, so save at checkpoints and not when quitting.
+- **File names** are not case sensitive on the Memory Stick, but they are inside the PCK.
+
+## How the port works, and why
+
+| File | Purpose |
+| --- | --- |
+| `godot_psp.cpp` | Entry point, module attributes, exit callback, arguments |
+| `os_psp.*` | Paths, clock, input, log, main loop |
+| `file_access_psp.*`, `dir_access_psp.*` | `sceIo` files with buffering |
+| `audio_driver_psp.*` | Mixing on the main thread, output from a kernel thread |
+| `display_server_psp.*` | The one 480x272 window |
+| `gu_context_psp.*` | Display lists, vertex memory, batching, frame flow |
+| `texture_storage_psp.*` | Texture conversion, render targets |
+| `rasterizer_canvas_psp.*` | Canvas items to vertices |
+| `rasterizer_psp.*` | Ties it together. Blend modes, meshes, blit to the screen |
+| `libc_psp.cpp` | 64-bit atomics |
+| `psp.gdbuild` | Classes that are left out |
+
+Many of these points come from the PSP layer of the x86Recomp project, which found them on real
+hardware. PPSSPP is more forgiving than a console, so a change that works there proves little
+for the points marked **HW**.
+
+### CPU
+
+- **HW: floating point exceptions are on by default.** Dividing by zero or calculating with NaN
+  ends the program on a console, and not in PPSSPP. `main()` turns them off with
+  `pspFpuSetEnable(0)`. The setting is per thread: any new thread that uses floats needs it.
+- **No double FPU.** Code in this folder uses `float` literals and avoids helpers that calculate
+  in double, for example `Color::to_abgr32()`.
+- **`thread_local` is defined away.** GCC emulates it here with a function call that takes 10
+  to 23 µs, and the engine uses it in hot paths. This is only correct because a single thread
+  runs engine code, which is also why `threads=yes` is refused.
+- **The kernel does not time-slice threads of equal priority.** A thread that waits by spinning
+  hangs everything. The audio thread has a higher priority than the main one and blocks in
+  `sceAudioSRCOutputBlocking`.
+- **newlib shares state between threads,** so the audio thread calls no libc function that
+  formats, parses or allocates.
+- **No 64-bit atomics.** `libc_psp.cpp` implements `__atomic_*_8` as plain operations, and
+  `SafeNumeric` skips its lock-free check in builds without threads.
+- `sceKernelGetSystemTimeWide()` takes 0.8 µs, `std::chrono::steady_clock` 6 µs.
+- The clock is raised from 222 to 333 MHz at the start.
+
+### Compiler
+
+- **`int32_t` is a `long` in this toolchain.** `Variant`, `PtrToArg` and `GDVIRTUAL` need it to
+  be an `int`. Instead of patching the core, `detect.py` redefines the `__INT32_TYPE__` macro
+  that newlib builds its types from. Both are 32 bits wide, so libraries stay compatible.
+- **`mips` is a macro** with the value 1 in the GNU dialects, and also a variable name in the
+  engine: `-Umips`.
+- `-G0`, `-Wl,-q` and the SDK's `prxspecs` and `linkfile.prx` are what a relocatable PRX needs.
+  SCons must not pass `-s` to the linker, as that removes the relocations.
+- PCRE2 is built without its JIT, which needs `mmap`.
+- Brotli stays enabled although it takes space: the built-in font is a WOFF2 file, and without
+  Brotli all text turns into boxes with hexadecimal codes.
+
+### Memory
+
+To be measured.
+
+### Graphics Engine
+
+- **HW: load the palette after setting the texture mode**, and flush the texture cache after
+  both. In the other order a console shows wrong colours.
+- **HW: the GE reads memory behind the CPU's cache.** Everything it reads is written back with
+  `GuContext::write_back()`, in whole 64-byte lines, and allocated with 64-byte alignment so
+  that no other data shares a line. Display lists are written through the uncached mirror.
+- **The GE draws frame N while the CPU builds N + 1.** Vertices are double buffered, and memory
+  is not freed while a list may refer to it: use `GuContext::free_deferred()`. An updated
+  texture gets new memory instead of overwriting the old.
+- **Late frames do not wait for the vblank.** With strict V-Sync a frame of 17 ms takes 33. Only
+  frames that made it in time wait, others are shown at once with a possible tear.
+- **Through mode:** the CPU transforms all vertices to screen pixels. For 2D this is about as
+  fast as the GE's matrices, and allows merging different items into one draw.
+- **Sprites** (`GU_SPRITES`) are drawn from two corners. If one axis is flipped the GE rotates
+  the texture instead, so corners are always sorted and flips go to the texture coordinates.
+- **Wide sprites are cut into strips of 64 pixels**, which fit the 8 KiB texture cache.
+- **Coordinates far outside of the screen wrap around.** Geometry beyond -1024 to 2047 is
+  clipped on the CPU.
+- **Textures are swizzled**, stored as blocks of 16 bytes by 8 rows. DXT blocks have the same
+  content as in Direct3D, but the colour indices come before the end points, and in DXT5 the
+  colour comes before the alpha.
+- **No render target for the main viewport.** When a viewport covers its window 1:1, it draws to
+  the back buffer directly from the second frame on. This saves 512 KiB of video memory and a
+  full screen copy per frame. With a `viewport` stretch mode the game is drawn small and scaled.
+- **Framebuffer alpha is the stencil buffer.** The GE can't write blended alpha, so pixels of a
+  transparent `SubViewport` are either opaque or empty.
+- `rendering/psp/32_bit_framebuffer=false` switches to 16 bits with dithering. It frees
+  544 KiB of video memory for `SubViewport`s and fills faster.
+
+### Audio
+
+The engine mixes on the main thread, once per frame, into a ring buffer. A small kernel thread
+copies from it to the hardware. A slow frame can only make a gap in the sound, and no lock is
+needed. The SRC channel is the only one with a sample rate converter, so the mix rate is free.
+
+### Files
+
+- Each `sceIo` call is expensive, and the engine reads resources a few bytes at a time. Reads go
+  through an 8 KiB buffer, larger ones straight to their destination.
+- **HW: suspending the console closes all files.** `FileAccessPSP` opens the file again at the
+  same position and retries once.
+- `sceIo` knows no `..` and dislikes trailing slashes. `OS_PSP::absolute_path()` cleans paths.
+
+### Changes outside of this folder
+
+- `platform_methods.py`, `core/config/engine.cpp`, `core/os/os.cpp`: the architecture `mips32`.
+- `core/templates/safe_refcount.h`: no lock-free requirement in builds without threads.
+
+## Debugging
+
+- `godot_log.txt` is written next to the EBOOT: everything in debug builds, only errors in
+  release builds. The same text goes to the kernel's standard output, which PSPLink and
+  PPSSPP show.
+- `godot_args.txt` next to the EBOOT holds command line arguments, one per line. Useful ones are
+  `--verbose`, `--print-fps` and `--main-pack` followed by a path on the next line.
+- For automated tests, `ppsspp-headless` can press buttons and take screenshots:
+
+```bash
+ppsspp-headless --graphics=software --memstick=ms --timeout-emulated=10 --press=3:0x4000 --screenshot-at=8:shot.png ms/PSP/GAME/MyGame/EBOOT.PBP
+```
+
+- After a crash on a console, PSPLink prints the address. Subtract the module's load address,
+  and pass it with the `.elf` from `bin/` to `psp-addr2line -Cfe`.
+
+## Testing status
+
+To be written.

@@ -1,0 +1,42 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+import platform_psp_builders
+
+Import("env")
+
+psp_files = [
+    "audio_driver_psp.cpp",
+    "dir_access_psp.cpp",
+    "display_server_psp.cpp",
+    "file_access_psp.cpp",
+    "godot_psp.cpp",
+    "libc_psp.cpp",
+    "os_psp.cpp",
+    "rasterizer_psp.cpp",
+    "rasterizer_canvas_psp.cpp",
+    "texture_storage_psp.cpp",
+    "gu_context_psp.cpp",
+]
+
+env_psp = env.Clone()
+env_psp.Append(
+    CPPDEFINES=[
+        ("PSP_MAIN_STACK_KB", env["psp_stack_size"]),
+        ("PSP_KERNEL_RESERVE_KB", env["psp_kernel_reserve"]),
+    ]
+)
+
+# -s would drop the relocations a PRX needs; psp-prxgen leaves debug info out by itself.
+env_psp["LINKFLAGS"] = [f for f in env_psp["LINKFLAGS"] if f != "-s"]
+
+base = "#bin/godot" + env_psp["PROGSUFFIX"].removesuffix(".elf")
+prog = env_psp.add_program("#bin/godot", psp_files)
+
+# ELF -> relocatable PRX -> EBOOT.PBP
+prx = env_psp.CommandNoCache(
+    base + ".prx", prog, env_psp.Run(platform_psp_builders.make_prx)
+)
+eboot = env_psp.CommandNoCache(
+    base + ".EBOOT.PBP", prx, env_psp.Run(platform_psp_builders.make_eboot)
+)

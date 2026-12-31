@@ -601,6 +601,10 @@ bool OS::has_feature(const String &p_feature) {
 	if (p_feature == "loongarch64") {
 		return true;
 	}
+#elif defined(__mips__)
+	if (p_feature == "mips32") {
+		return true;
+	}
 #endif
 
 #if defined(IOS_SIMULATOR) || defined(VISIONOS_SIMULATOR)

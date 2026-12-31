@@ -63,7 +63,9 @@ template <typename T>
 class SafeNumeric {
 	std::atomic<T> value;
 
+#ifdef THREADS_ENABLED
 	static_assert(std::atomic<T>::is_always_lock_free);
+#endif // Without threads, 32-bit CPUs that lack 64-bit atomics are fine too.
 
 public:
 	_ALWAYS_INLINE_ void set(T p_value) {
