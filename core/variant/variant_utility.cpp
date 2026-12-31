@@ -1611,7 +1611,9 @@ static void register_utility_function(const String &p_name, const Vector<String>
 	VariantUtilityFunctionInfo bfi;
 	bfi.call_utility = T::call;
 	bfi.validated_call_utility = T::validated_call;
+#ifndef COMPACT_BINDINGS
 	bfi.ptr_call_utility = T::ptrcall;
+#endif
 	bfi.is_vararg = T::is_vararg();
 	bfi.argnames = p_argnames;
 	bfi.argcount = T::get_argument_count();

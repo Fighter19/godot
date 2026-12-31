@@ -472,6 +472,7 @@ void Main::print_help_option(const char *p_option, const char *p_description, CL
 }
 
 void Main::print_help(const char *p_binary) {
+#ifndef PSP_ENABLED
 	print_header(true);
 	print_help_copyright("Free and open source software under the terms of the MIT license.");
 	print_help_copyright("(c) 2014-present Godot Engine contributors. (c) 2007-present Juan Linietsky, Ariel Manzur.");
@@ -683,6 +684,7 @@ void Main::print_help(const char *p_binary) {
 	print_help_option("--test [--help]", "Run unit tests. Use --test --help for more information.\n");
 #endif // TESTS_ENABLED
 	OS::get_singleton()->print("\n");
+#endif
 }
 
 #ifndef TESTS_ENABLED

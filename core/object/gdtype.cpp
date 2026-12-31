@@ -68,11 +68,61 @@ GDType::~GDType() {
 	}
 }
 
+#ifdef LAZY_CLASS_BINDING
+void GDType::_bind() const {
+	GDType *type = const_cast<GDType *>(this);
+	type->initialize();
+	binder();
+	finalize();
+}
+
+const GDType::Member *GDType::_get_member(const StringName &p_name) const {
+	// Members of finalized types stay where they are, so repeated lookups can skip the walk.
+	// Failed ones are not remembered: nothing keeps their name alive.
+	struct CacheEntry {
+		const GDType *type = nullptr;
+		const void *name = nullptr;
+		const Member *member = nullptr;
+	};
+	static constexpr uint32_t CACHE_SIZE = 256;
+	static CacheEntry cache[CACHE_SIZE];
+
+	const void *id = p_name.data_unique_pointer();
+	CacheEntry &entry = cache[(uint32_t)(((uintptr_t)id >> 3) ^ ((uintptr_t)this >> 4)) % CACHE_SIZE];
+	if (entry.type == this && entry.name == id) {
+		return entry.member;
+	}
+	for (const GDType *type = this; type; type = type->super_type) {
+		type->ensure_bound();
+		const Member *member = type->_self_members.getptr(p_name);
+		if (member) {
+			if (type->init_state == InitState::FINALIZED && init_state == InitState::FINALIZED) {
+				entry = { this, id, member };
+			}
+			return member;
+		}
+	}
+	return nullptr;
+}
+#else
+const GDType::Member *GDType::_get_member(const StringName &p_name) const {
+	return _members.getptr(p_name);
+}
+#endif
+
+void GDType::_insert_member(const StringName &p_name, const Member &p_member) {
+#ifndef LAZY_CLASS_BINDING
+	_members.insert(p_name, p_member);
+#endif
+	_self_members.insert(p_name, p_member);
+}
+
 void GDType::initialize() {
 	ERR_FAIL_COND(init_state != InitState::UNINITIALIZED);
 	owning_thread_id = Thread::get_caller_id();
 
 	if (super_type) {
+		super_type->ensure_bound();
 		if (super_type->init_state != InitState::FINALIZED) {
 			// Now that a subtype is registered, the supertype cannot change anymore.
 			// Otherwise, our caches would become invalid.
@@ -81,7 +131,9 @@ void GDType::initialize() {
 			super_type->finalize();
 		}
 
+#ifndef LAZY_CLASS_BINDING
 		_members = super_type->_members;
+#endif
 	}
 
 	init_state = InitState::MUTABLE;
@@ -112,7 +164,7 @@ void GDType::clear_held_objects() {
 void GDType::bind_integer_constant(const StringName &p_enum, const StringName &p_name, int64_t p_constant, bool p_is_bitfield) {
 	ERR_FAIL_COND(Thread::get_caller_id() != owning_thread_id);
 	ERR_FAIL_COND(init_state != InitState::MUTABLE);
-	ERR_FAIL_COND_MSG(_members.has(p_name), vformat("Object '%s' already has member '%s'.", get_name(), p_name));
+	ERR_FAIL_COND_MSG(_get_member(p_name), vformat("Object '%s' already has member '%s'.", get_name(), p_name));
 
 	EnumInfo *enum_info = nullptr;
 
@@ -123,7 +175,7 @@ void GDType::bind_integer_constant(const StringName &p_enum, const StringName &p
 		}
 
 		const Member *enum_member = _self_members.getptr(enum_name);
-		ERR_FAIL_COND_MSG(!enum_member && _members.has(enum_name), vformat("Cannot bind integer constant '%s' to enum '%s' from class '%s' because the enum belongs to a parent class.", p_name, enum_name, get_name()));
+		ERR_FAIL_COND_MSG(!enum_member && _get_member(enum_name), vformat("Cannot bind integer constant '%s' to enum '%s' from class '%s' because the enum belongs to a parent class.", p_name, enum_name, get_name()));
 		ERR_FAIL_COND_MSG(enum_member && enum_member->type != Member::Type::ENUM, vformat("Object '%s' already has member '%s'.", get_name(), enum_name));
 
 		if (enum_member) {
@@ -135,14 +187,12 @@ void GDType::bind_integer_constant(const StringName &p_enum, const StringName &p
 			enum_info->name = enum_name;
 			enum_info->is_bitfield = p_is_bitfield;
 			enum_info->values.insert(p_name, p_constant);
-			_self_members.insert(enum_name, Member::create_enum(enum_info));
-			_members.insert(enum_name, Member::create_enum(enum_info));
+			_insert_member(enum_name, Member::create_enum(enum_info));
 		}
 	}
 
 	Member::IntegerConstant entry{ p_constant, enum_info };
-	_members.insert(p_name, Member::create_integer_constant(entry));
-	_self_members.insert(p_name, Member::create_integer_constant(entry));
+	_insert_member(p_name, Member::create_integer_constant(entry));
 }
 
 void GDType::bind_integer_constant_raw(const char *p_enum_qualified_name, const char *p_name, int64_t p_constant, bool p_is_bitfield) {
@@ -164,19 +214,18 @@ void GDType::add_signal(MethodInfo p_signal) {
 	ERR_FAIL_COND(init_state != InitState::MUTABLE);
 
 	const StringName signal_name(p_signal.name);
-	ERR_FAIL_COND_MSG(_members.has(signal_name), vformat("Object '%s' already has member '%s'.", get_name(), signal_name));
+	ERR_FAIL_COND_MSG(_get_member(signal_name), vformat("Object '%s' already has member '%s'.", get_name(), signal_name));
 
 	const MethodInfo *ptr = memnew(MethodInfo(std::move(p_signal)));
 
-	_members.insert(ptr->name, Member::create_signal(ptr));
-	_self_members.insert(ptr->name, Member::create_signal(ptr));
+	_insert_member(ptr->name, Member::create_signal(ptr));
 }
 
 bool GDType::bind_method(MethodBind *p_method, bool p_take_ownership) {
 	ERR_FAIL_COND_V(Thread::get_caller_id() != owning_thread_id, false);
 	ERR_FAIL_COND_V(init_state != InitState::MUTABLE, false);
 
-	if (_members.has(p_method->get_name())) {
+	if (_get_member(p_method->get_name())) {
 		ERR_PRINT(vformat("Object '%s' already has member '%s'.", get_name(), p_method->get_name()));
 		if (p_take_ownership) {
 			memdelete(p_method);
@@ -187,8 +236,7 @@ bool GDType::bind_method(MethodBind *p_method, bool p_take_ownership) {
 	if (p_take_ownership) {
 		owned_method_map.push_back(p_method);
 	}
-	_members.insert(p_method->get_name(), Member::create_method(p_method));
-	_self_members.insert(p_method->get_name(), Member::create_method(p_method));
+	_insert_member(p_method->get_name(), Member::create_method(p_method));
 
 	return true;
 }
@@ -220,11 +268,11 @@ void GDType::add_property(const PropertyInfo &p_pinfo, const StringName &p_sette
 	ERR_FAIL_COND(Thread::get_caller_id() != owning_thread_id);
 	ERR_FAIL_COND(init_state != InitState::MUTABLE);
 
-	ERR_FAIL_COND_MSG(_members.has(p_pinfo.name), vformat("Object '%s' already has member '%s'.", get_name(), p_pinfo.name));
+	ERR_FAIL_COND_MSG(_get_member(p_pinfo.name), vformat("Object '%s' already has member '%s'.", get_name(), p_pinfo.name));
 
 	const MethodBind *mb_set = nullptr;
 	if (p_setter) {
-		const Member *set_member = _members.getptr(p_setter);
+		const Member *set_member = _get_member(p_setter);
 
 		ERR_FAIL_COND_MSG(!set_member || set_member->type != Member::Type::METHOD, vformat("Invalid setter '%s::%s' for property '%s'.", get_name(), p_setter, p_pinfo.name));
 
@@ -236,7 +284,7 @@ void GDType::add_property(const PropertyInfo &p_pinfo, const StringName &p_sette
 
 	const MethodBind *mb_get = nullptr;
 	if (p_getter) {
-		const Member *get_member = _members.getptr(p_getter);
+		const Member *get_member = _get_member(p_getter);
 
 		ERR_FAIL_COND_MSG(!get_member || get_member->type != Member::Type::METHOD, vformat("Invalid getter '%s::%s' for property '%s'.", get_name(), p_getter, p_pinfo.name));
 
@@ -254,8 +302,7 @@ void GDType::add_property(const PropertyInfo &p_pinfo, const StringName &p_sette
 	psg.getter = mb_get;
 	psg.index = p_index;
 
-	_members.insert(p_pinfo.name, Member::create_property(psg));
-	_self_members.insert(p_pinfo.name, Member::create_property(psg));
+	_insert_member(p_pinfo.name, Member::create_property(psg));
 	ordered_self_properties.push_back(info);
 }
 

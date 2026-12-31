@@ -113,9 +113,15 @@ public:
 #endif
 
 	virtual Variant call(Object *p_object, const Variant **p_args, int p_arg_count, Callable::CallError &r_error) const = 0;
+#ifdef COMPACT_BINDINGS
+	// One implementation for all methods, in place of two more functions for each signature.
+	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const;
+	virtual void ptrcall(Object *p_object, const void **p_args, void *r_ret) const;
+#else
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const = 0;
 
 	virtual void ptrcall(Object *p_object, const void **p_args, void *r_ret) const = 0;
+#endif
 
 	StringName get_name() const;
 	void set_name(const StringName &p_name);

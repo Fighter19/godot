@@ -135,10 +135,21 @@ protected:
 
 	AHashMap<StringName, LocalVector<MethodBind *>> self_compatibility_method_map;
 
+#ifdef LAZY_CLASS_BINDING
+	/// Registers the members. Runs when somebody asks for them for the first time.
+	void (*binder)() = nullptr;
+
+	void _bind() const;
+#else
 	/// Contains all members that can be obtained or set with dot notation (`object.member`).
 	AHashMap<StringName, Member> _members;
+#endif
 	AHashMap<StringName, Member> _self_members;
 	LocalVector<const PropertyInfo *> ordered_self_properties;
+
+	// Including inherited ones.
+	const Member *_get_member(const StringName &p_name) const;
+	void _insert_member(const StringName &p_name, const Member &p_member);
 
 public:
 	GDType(const GDType *p_super_type, StringName p_name);
@@ -175,13 +186,86 @@ public:
 	void set_method_flags(const StringName &p_method, int p_flags);
 
 	bool bind_compatibility_method(MethodBind *p_method);
-	const AHashMap<StringName, LocalVector<MethodBind *>> &get_self_compatibility_method_map() const { return self_compatibility_method_map; }
+	const AHashMap<StringName, LocalVector<MethodBind *>> &get_self_compatibility_method_map() const {
+		ensure_bound();
+		return self_compatibility_method_map;
+	}
 
 	void add_property(const PropertyInfo &p_pinfo, const StringName &p_setter, const StringName &p_getter, int p_index);
 	void add_to_ordered_properties(const PropertyInfo &p_pinfo);
-	const LocalVector<const PropertyInfo *> &get_ordered_self_properties() const { return ordered_self_properties; }
+	const LocalVector<const PropertyInfo *> &get_ordered_self_properties() const {
+		ensure_bound();
+		return ordered_self_properties;
+	}
 
 	// Access
+#ifdef LAZY_CLASS_BINDING
+	void set_binder(void (*p_binder)()) { binder = p_binder; }
+	_FORCE_INLINE_ void ensure_bound() const {
+		if (unlikely(init_state == InitState::UNINITIALIZED && binder)) {
+			_bind();
+		}
+	}
+
+	/// Looks like a map of all members, but walks through the super types instead of
+	/// keeping a copy of their members in each type.
+	class MemberView {
+		const GDType *type;
+		bool no_inheritance;
+
+	public:
+		class Iterator {
+			const GDType *type;
+			bool no_inheritance;
+			AHashMap<StringName, Member>::ConstIterator it;
+
+			void _skip_empty() {
+				while (!it) {
+					type = no_inheritance ? nullptr : type->super_type;
+					if (!type) {
+						return;
+					}
+					type->ensure_bound();
+					it = type->_self_members.begin();
+				}
+			}
+
+		public:
+			const KeyValue<StringName, Member> &operator*() const { return *it; }
+			Iterator &operator++() {
+				++it;
+				_skip_empty();
+				return *this;
+			}
+			bool operator!=(const Iterator &p_other) const { return type != p_other.type || (type && it != p_other.it); }
+			Iterator() :
+					type(nullptr), no_inheritance(true) {}
+			Iterator(const GDType *p_type, bool p_no_inheritance) :
+					type(p_type), no_inheritance(p_no_inheritance), it(p_type->_self_members.begin()) { _skip_empty(); }
+		};
+
+		Iterator begin() const { return Iterator(type, no_inheritance); }
+		Iterator end() const { return Iterator(); }
+		const Member *getptr(const StringName &p_name) const { return no_inheritance ? type->_self_members.getptr(p_name) : type->_get_member(p_name); }
+		bool has(const StringName &p_name) const { return getptr(p_name) != nullptr; }
+		const Member &operator[](const StringName &p_name) const {
+			const Member *member = getptr(p_name);
+			CRASH_COND(!member);
+			return *member;
+		}
+		MemberView(const GDType *p_type, bool p_no_inheritance) :
+				type(p_type), no_inheritance(p_no_inheritance) {}
+	};
+	friend class MemberView;
+	friend class MemberView::Iterator;
+
+	MemberView members(bool p_no_inheritance = false) const {
+		ensure_bound();
+		return MemberView(this, p_no_inheritance);
+	}
+#else
+	_FORCE_INLINE_ void ensure_bound() const {}
 	const AHashMap<StringName, Member> &members(bool p_no_inheritance = false) const { return p_no_inheritance ? _self_members : _members; }
+#endif
 	const EnumInfo *get_integer_constant_enum(const StringName &p_name, bool p_no_inheritance = false) const;
 };

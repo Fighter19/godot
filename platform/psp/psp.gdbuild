@@ -27,6 +27,7 @@
 		"ExternalTexture",
 		"FileDialog",
 		"FogMaterial",
+		"GDExtension",
 		"GPUParticles2D",
 		"GradientTexture1D",
 		"GraphEdit",

@@ -34,7 +34,9 @@ static Variant::PTRDestructor destruct_pointers[Variant::VARIANT_MAX] = { nullpt
 
 template <typename T>
 static void add_destructor() {
+#ifndef COMPACT_BINDINGS
 	destruct_pointers[T::get_base_type()] = T::ptr_destruct;
+#endif
 }
 
 void Variant::_register_variant_destructors() {

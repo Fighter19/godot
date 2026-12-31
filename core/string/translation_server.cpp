@@ -41,13 +41,15 @@
 #include "core/variant/typed_array.h"
 
 void TranslationServer::init_locale_info() {
+	int idx = 0;
+#ifndef PSP_ENABLED // Saves memory, these are only for showing names and choosing fonts.
 	// Init locale info.
 	language_map.clear();
-	int idx = 0;
 	while (language_list[idx][0] != nullptr) {
 		language_map[language_list[idx][0]] = String::utf8(language_list[idx][1]);
 		idx++;
 	}
+#endif
 
 	// Init locale-script map.
 	locale_script_info.clear();
@@ -91,6 +93,7 @@ void TranslationServer::init_locale_info() {
 		idx++;
 	}
 
+#ifndef PSP_ENABLED // Saves memory, these are only for showing names and choosing fonts.
 	// Init locale scripts.
 	language_script_map.clear();
 	idx = 0;
@@ -102,7 +105,9 @@ void TranslationServer::init_locale_info() {
 		}
 		idx++;
 	}
+#endif
 
+#ifndef PSP_ENABLED // Saves memory, these are only for showing names and choosing fonts.
 	// Init country names.
 	country_name_map.clear();
 	idx = 0;
@@ -110,6 +115,7 @@ void TranslationServer::init_locale_info() {
 		country_name_map[String(country_names[idx][0])] = String::utf8(country_names[idx][1]);
 		idx++;
 	}
+#endif
 
 	// Init country renames.
 	country_rename_map.clear();

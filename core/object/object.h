@@ -43,6 +43,18 @@
 #include "core/templates/safe_refcount.h"
 #include "core/variant/variant.h"
 
+#ifdef LAZY_CLASS_BINDING
+// Only when the members of the class are used. This saves memory and startup time, but code
+// that relies on side effects of _bind_methods has to call ensure_bound() first.
+#define GDTYPE_BIND_MEMBERS(m_gdtype, m_function) \
+	m_gdtype.set_binder(m_function);
+#else
+#define GDTYPE_BIND_MEMBERS(m_gdtype, m_function) \
+	m_gdtype.initialize(); \
+	m_function(); \
+	m_gdtype.finalize();
+#endif
+
 #define ADD_SIGNAL(m_signal) get_gdtype_static_mutable().add_signal(m_signal)
 #define ADD_PROPERTY(m_property, m_setter, m_getter) ::ClassDB::add_property(get_class_static(), m_property, StringName(m_setter), StringName(m_getter))
 #define ADD_PROPERTYI(m_property, m_setter, m_getter, m_index) ::ClassDB::add_property(get_class_static(), m_property, StringName(m_setter), StringName(m_getter), m_index)
@@ -285,6 +297,15 @@ protected: \
 		return &m_class::_bind_compatibility_methods; \
 	} \
 \
+	static void _bind_class_members() { \
+		if (m_class::_get_bind_methods() != m_inherits::_get_bind_methods()) { \
+			_bind_methods(); \
+		} \
+		if (m_class::_get_bind_compatibility_methods() != m_inherits::_get_bind_compatibility_methods()) { \
+			_bind_compatibility_methods(); \
+		} \
+	} \
+\
 public: \
 	static void initialize_class() { \
 		static SafeFlag initialized; \
@@ -299,14 +320,7 @@ public: \
 		} \
 		m_inherits::initialize_class(); \
 		_add_class_to_classdb(get_gdtype_static_mutable(), &super_type::get_gdtype_static()); \
-		get_gdtype_static_mutable().initialize(); \
-		if (m_class::_get_bind_methods() != m_inherits::_get_bind_methods()) { \
-			_bind_methods(); \
-		} \
-		if (m_class::_get_bind_compatibility_methods() != m_inherits::_get_bind_compatibility_methods()) { \
-			_bind_compatibility_methods(); \
-		} \
-		get_gdtype_static_mutable().finalize(); \
+		GDTYPE_BIND_MEMBERS(get_gdtype_static_mutable(), _bind_class_members) \
 		initialized.set(); \
 	} \
 \
@@ -529,6 +543,10 @@ protected:
 
 	static void _bind_methods();
 	static void _bind_compatibility_methods();
+	static void _bind_class_members() {
+		_bind_methods();
+		_bind_compatibility_methods();
+	}
 	bool _set(const StringName &p_name, const Variant &p_property) { return false; }
 	bool _get(const StringName &p_name, Variant &r_property) const { return false; }
 	void _get_property_list(List<PropertyInfo> *p_list) const {}

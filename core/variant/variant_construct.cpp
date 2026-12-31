@@ -48,7 +48,9 @@ static void add_constructor(const Vector<String> &p_arg_names) {
 	VariantConstructData cd;
 	cd.construct = T::construct;
 	cd.validated_construct = T::validated_construct;
+#ifndef COMPACT_BINDINGS
 	cd.ptr_construct = T::ptr_construct;
+#endif
 	cd.get_argument_type = T::get_argument_type;
 	cd.argument_count = T::get_argument_count();
 	cd.arg_names = p_arg_names;

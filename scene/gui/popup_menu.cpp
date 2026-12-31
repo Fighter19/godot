@@ -3975,6 +3975,7 @@ PopupMenu::PopupMenu() {
 	close_suspended_timer->connect("timeout", callable_mp(this, &PopupMenu::_close_suspended_timeout));
 	add_child(close_suspended_timer, false, INTERNAL_MODE_FRONT);
 
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 
 #ifdef TOOLS_ENABLED

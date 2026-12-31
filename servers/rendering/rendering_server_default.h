@@ -115,9 +115,16 @@ public:
 #endif
 
 #define WRITE_ACTION redraw_request();
+#ifdef THREADS_ENABLED
 #define ASYNC_COND_PUSH (Thread::get_caller_id() != server_thread)
 #define ASYNC_COND_PUSH_AND_RET (Thread::get_caller_id() != server_thread)
 #define ASYNC_COND_PUSH_AND_SYNC (Thread::get_caller_id() != server_thread)
+#else
+// Lets the compiler drop all code that queues commands.
+#define ASYNC_COND_PUSH false
+#define ASYNC_COND_PUSH_AND_RET false
+#define ASYNC_COND_PUSH_AND_SYNC false
+#endif
 
 #ifdef DEBUG_SYNC
 #define SYNC_DEBUG print_line("sync on: " + String(__FUNCTION__));

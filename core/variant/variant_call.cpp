@@ -1335,7 +1335,9 @@ template <typename T>
 static void _populate_variant_builtin_method_info(VariantBuiltInMethodInfo &r_imi, const Vector<String> &p_argnames, const Vector<Variant> &p_def_args) {
 	r_imi.call = T::call;
 	r_imi.validated_call = T::validated_call;
+#ifndef COMPACT_BINDINGS
 	r_imi.ptrcall = T::ptrcall;
+#endif
 
 	r_imi.default_arguments = p_def_args;
 	r_imi.argument_names = p_argnames;

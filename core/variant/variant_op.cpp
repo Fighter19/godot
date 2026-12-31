@@ -32,6 +32,30 @@
 
 typedef void (*VariantEvaluatorFunction)(const Variant &p_left, const Variant &p_right, Variant *r_ret, bool &r_valid);
 
+#ifdef COMPACT_BINDINGS
+// Only about 1 of 40 combinations exists, so the table holds indices into a list.
+struct OperatorInfo {
+	Variant::Type return_type = Variant::NIL;
+	VariantEvaluatorFunction evaluator = nullptr;
+	Variant::ValidatedOperatorEvaluator validated_evaluator = nullptr;
+};
+static uint16_t operator_index_table[Variant::OP_MAX][Variant::VARIANT_MAX][Variant::VARIANT_MAX];
+static LocalVector<OperatorInfo, uint32_t, false, true> operator_infos;
+
+static _FORCE_INLINE_ const OperatorInfo &get_operator_info(Variant::Operator p_op, Variant::Type p_type_a, Variant::Type p_type_b) {
+	return operator_infos[operator_index_table[p_op][p_type_a][p_type_b]];
+}
+
+static void add_operator_info(Variant::Operator p_op, Variant::Type p_type_a, Variant::Type p_type_b, const OperatorInfo &p_info) {
+	operator_index_table[p_op][p_type_a][p_type_b] = operator_infos.size();
+	operator_infos.push_back(p_info);
+}
+
+template <typename T>
+void register_op(Variant::Operator p_op, Variant::Type p_type_a, Variant::Type p_type_b) {
+	add_operator_info(p_op, p_type_a, p_type_b, { T::get_return_type(), T::evaluate, T::validated_evaluate });
+}
+#else
 static Variant::Type operator_return_type_table[Variant::OP_MAX][Variant::VARIANT_MAX][Variant::VARIANT_MAX];
 static VariantEvaluatorFunction operator_evaluator_table[Variant::OP_MAX][Variant::VARIANT_MAX][Variant::VARIANT_MAX];
 static Variant::ValidatedOperatorEvaluator validated_operator_evaluator_table[Variant::OP_MAX][Variant::VARIANT_MAX][Variant::VARIANT_MAX];
@@ -44,6 +68,7 @@ void register_op(Variant::Operator p_op, Variant::Type p_type_a, Variant::Type p
 	validated_operator_evaluator_table[p_op][p_type_a][p_type_b] = T::validated_evaluate;
 	ptr_operator_evaluator_table[p_op][p_type_a][p_type_b] = T::ptr_evaluate;
 }
+#endif // COMPACT_BINDINGS
 
 // Special cases that can't be done otherwise because of the forced casting to float.
 
@@ -210,10 +235,14 @@ public:
 		((void)0)
 
 void Variant::_register_variant_operators() {
+#ifdef COMPACT_BINDINGS
+	operator_infos.push_back(OperatorInfo()); // For all combinations that do not exist.
+#else
 	memset(operator_return_type_table, 0, sizeof(operator_return_type_table));
 	memset(operator_evaluator_table, 0, sizeof(operator_evaluator_table));
 	memset(validated_operator_evaluator_table, 0, sizeof(validated_operator_evaluator_table));
 	memset(ptr_operator_evaluator_table, 0, sizeof(ptr_operator_evaluator_table));
+#endif
 
 	register_op<OperatorEvaluatorAdd<int64_t, int64_t, int64_t>>(Variant::OP_ADD, Variant::INT, Variant::INT);
 	register_op<OperatorEvaluatorAdd<double, int64_t, double>>(Variant::OP_ADD, Variant::INT, Variant::FLOAT);
@@ -1048,7 +1077,11 @@ void Variant::evaluate(const Operator &p_op, const Variant &p_a,
 	ERR_FAIL_INDEX(type_a, Variant::VARIANT_MAX);
 	ERR_FAIL_INDEX(type_b, Variant::VARIANT_MAX);
 
+#ifdef COMPACT_BINDINGS
+	VariantEvaluatorFunction ev = get_operator_info(p_op, type_a, type_b).evaluator;
+#else
 	VariantEvaluatorFunction ev = operator_evaluator_table[p_op][type_a][type_b];
+#endif
 	if (unlikely(!ev)) {
 		r_valid = false;
 		r_ret = Variant();
@@ -1063,21 +1096,33 @@ Variant::Type Variant::get_operator_return_type(Operator p_operator, Type p_type
 	ERR_FAIL_INDEX_V(p_type_a, Variant::VARIANT_MAX, Variant::NIL);
 	ERR_FAIL_INDEX_V(p_type_b, Variant::VARIANT_MAX, Variant::NIL);
 
+#ifdef COMPACT_BINDINGS
+	return get_operator_info(p_operator, p_type_a, p_type_b).return_type;
+#else
 	return operator_return_type_table[p_operator][p_type_a][p_type_b];
+#endif
 }
 
 Variant::ValidatedOperatorEvaluator Variant::get_validated_operator_evaluator(Operator p_operator, Type p_type_a, Type p_type_b) {
 	ERR_FAIL_INDEX_V(p_operator, Variant::OP_MAX, nullptr);
 	ERR_FAIL_INDEX_V(p_type_a, Variant::VARIANT_MAX, nullptr);
 	ERR_FAIL_INDEX_V(p_type_b, Variant::VARIANT_MAX, nullptr);
+#ifdef COMPACT_BINDINGS
+	return get_operator_info(p_operator, p_type_a, p_type_b).validated_evaluator;
+#else
 	return validated_operator_evaluator_table[p_operator][p_type_a][p_type_b];
+#endif
 }
 
 Variant::PTROperatorEvaluator Variant::get_ptr_operator_evaluator(Operator p_operator, Type p_type_a, Type p_type_b) {
 	ERR_FAIL_INDEX_V(p_operator, Variant::OP_MAX, nullptr);
 	ERR_FAIL_INDEX_V(p_type_a, Variant::VARIANT_MAX, nullptr);
 	ERR_FAIL_INDEX_V(p_type_b, Variant::VARIANT_MAX, nullptr);
+#ifdef COMPACT_BINDINGS
+	return nullptr;
+#else
 	return ptr_operator_evaluator_table[p_operator][p_type_a][p_type_b];
+#endif
 }
 
 static const char *_op_names[Variant::OP_MAX] = {

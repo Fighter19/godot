@@ -39,8 +39,8 @@ struct VariantSetterGetterInfo {
 	void (*getter)(const Variant *p_base, Variant *r_value);
 	Variant::ValidatedSetter validated_setter;
 	Variant::ValidatedGetter validated_getter;
-	Variant::PTRSetter ptr_setter;
-	Variant::PTRGetter ptr_getter;
+	Variant::PTRSetter ptr_setter = nullptr;
+	Variant::PTRGetter ptr_getter = nullptr;
 	Variant::Type member_type;
 };
 
@@ -52,11 +52,15 @@ static void register_member(Variant::Type p_type, const StringName &p_member) {
 	VariantSetterGetterInfo sgi;
 	sgi.setter = T::set;
 	sgi.validated_setter = T::validated_set;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_setter = T::ptr_set;
+#endif
 
 	sgi.getter = T::get;
 	sgi.validated_getter = T::validated_get;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_getter = T::ptr_get;
+#endif
 
 	sgi.member_type = T::get_type();
 
@@ -894,11 +898,15 @@ static void register_indexed_member(Variant::Type p_type) {
 
 	sgi.setter = T::set;
 	sgi.validated_setter = T::validated_set;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_setter = T::ptr_set;
+#endif
 
 	sgi.getter = T::get;
 	sgi.validated_getter = T::get;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_getter = T::ptr_get;
+#endif
 
 	sgi.index_type = T::get_index_type();
 	sgi.index_usage = T::get_index_usage();
@@ -1110,13 +1118,19 @@ static void register_keyed_member(Variant::Type p_type) {
 	VariantKeyedSetterGetterInfo &sgi = variant_keyed_setters_getters[p_type];
 
 	sgi.validated_setter = T::set;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_setter = T::ptr_set;
+#endif
 
 	sgi.validated_getter = T::get;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_getter = T::ptr_get;
+#endif
 
 	sgi.validated_checker = T::has;
+#ifndef COMPACT_BINDINGS
 	sgi.ptr_checker = T::ptr_has;
+#endif
 
 	sgi.valid = true;
 }

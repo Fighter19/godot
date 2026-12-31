@@ -2100,6 +2100,10 @@ bool ClassDB::is_default_array_arg(const Array &p_array) {
 
 ClassDB::Locker::Lock::Lock(Locker::State p_state) {
 	DEV_ASSERT(p_state != STATE_UNLOCKED);
+#ifdef LAZY_CLASS_BINDING
+	// Any query can end up binding a class, and there is only one thread.
+	return;
+#endif
 	if (p_state == STATE_READ) {
 		if (Locker::thread_state == STATE_UNLOCKED) {
 			state = STATE_READ;

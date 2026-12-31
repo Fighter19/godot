@@ -119,3 +119,18 @@ MethodBind::~MethodBind() {
 		memdelete_arr(argument_types);
 	}
 }
+
+#ifdef COMPACT_BINDINGS
+void MethodBind::validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const {
+	Callable::CallError error;
+	if (r_ret) {
+		*r_ret = call(p_object, p_args, argument_count, error);
+	} else {
+		call(p_object, p_args, argument_count, error);
+	}
+}
+
+void MethodBind::ptrcall(Object *p_object, const void **p_args, void *r_ret) const {
+	ERR_FAIL_MSG("ptrcall is not available in this build.");
+}
+#endif // COMPACT_BINDINGS

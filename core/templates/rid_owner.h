@@ -88,8 +88,14 @@ public:
 	virtual ~RID_AllocBase() {}
 };
 
-template <typename T, bool THREAD_SAFE = false>
+template <typename T, bool USE_THREADS = false>
 class RID_Alloc : public RID_AllocBase {
+#ifdef THREADS_ENABLED
+	static constexpr bool THREAD_SAFE = USE_THREADS;
+#else
+	static constexpr bool THREAD_SAFE = false; // Avoids large arrays that can't move.
+#endif
+
 	struct Chunk {
 		T data;
 		uint32_t validator;
@@ -412,6 +418,9 @@ public:
 	}
 
 	RID_Alloc(uint32_t p_target_chunk_byte_size = 65536, uint32_t p_maximum_number_of_elements = 262144) {
+#ifdef RID_ALLOC_MAX_CHUNK_BYTE_SIZE
+		p_target_chunk_byte_size = MIN(p_target_chunk_byte_size, (uint32_t)RID_ALLOC_MAX_CHUNK_BYTE_SIZE);
+#endif
 		elements_in_chunk = sizeof(T) > p_target_chunk_byte_size ? 1 : (p_target_chunk_byte_size / sizeof(T));
 		if constexpr (THREAD_SAFE) {
 			chunk_limit = (p_maximum_number_of_elements / elements_in_chunk) + 1;

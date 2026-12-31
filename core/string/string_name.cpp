@@ -38,7 +38,11 @@
 const StringName StringName::EMPTY;
 
 struct StringName::Table {
+#ifdef PSP_ENABLED
+	constexpr static uint32_t TABLE_BITS = 13; // 32 KiB instead of 256.
+#else
 	constexpr static uint32_t TABLE_BITS = 16;
+#endif
 	constexpr static uint32_t TABLE_LEN = 1 << TABLE_BITS;
 	constexpr static uint32_t TABLE_MASK = TABLE_LEN - 1;
 

@@ -255,6 +255,7 @@ MenuButton::MenuButton(const String &p_text) :
 	popup->connect("about_to_popup", callable_mp(this, &MenuButton::_popup_visibility_changed).bind(true));
 	popup->connect("popup_hide", callable_mp(this, &MenuButton::_popup_visibility_changed).bind(false));
 
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 }
 

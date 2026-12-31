@@ -133,6 +133,15 @@ def configure(env: "SConsEnvironment"):
         ]
     )
     env.Append(CXXFLAGS=["-Dthread_local="])
+    env.Append(
+        CPPDEFINES=[
+            "LAZY_CLASS_BINDING",  # Register the members of a class when they are used.
+            "COMPACT_BINDINGS",  # No call paths for GDExtension and C#.
+            ("RID_ALLOC_MAX_CHUNK_BYTE_SIZE", 1024),  # Instead of 64 KiB for each type.
+        ]
+    )
+    if env["target"] == "template_release":
+        env.Append(CPPDEFINES=["SILENT_ERROR_MACROS"])
 
     # newlib makes int32_t a `long` here, while Godot (Variant, PtrToArg, GDVIRTUAL...) assumes
     # that it is an `int` and that `long` is another type. Both are 32 bits wide, so no

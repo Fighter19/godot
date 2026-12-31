@@ -1790,10 +1790,7 @@ void Object::initialize_class() {
 		return;
 	}
 	_add_class_to_classdb(get_gdtype_static_mutable(), nullptr);
-	get_gdtype_static_mutable().initialize();
-	_bind_methods();
-	_bind_compatibility_methods();
-	get_gdtype_static_mutable().finalize();
+	GDTYPE_BIND_MEMBERS(get_gdtype_static_mutable(), _bind_class_members)
 	initialized.set();
 }
 

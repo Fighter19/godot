@@ -120,6 +120,10 @@ int64_t Compression::compress(uint8_t *p_dst, const uint8_t *p_src, int64_t p_sr
 
 		} break;
 		case MODE_ZSTD: {
+#ifdef PSP_ENABLED
+			ERR_PRINT("Only Zstandard decompression is supported. Compress with Deflate.");
+			return -1; // The compressor takes up 260 KiB.
+#else
 			ZSTD_CCtx *cctx = ZSTD_createCCtx();
 			ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, zstd_level);
 			if (zstd_long_distance_matching) {
@@ -130,6 +134,7 @@ int64_t Compression::compress(uint8_t *p_dst, const uint8_t *p_src, int64_t p_sr
 			const size_t ret = ZSTD_compressCCtx(cctx, p_dst, max_dst_size, p_src, p_src_size, zstd_level);
 			ZSTD_freeCCtx(cctx);
 			return (int64_t)ret;
+#endif
 		} break;
 	}
 

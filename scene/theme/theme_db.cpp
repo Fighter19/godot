@@ -373,6 +373,8 @@ void ThemeDB::bind_class_external_item(Theme::DataType p_data_type, const String
 void ThemeDB::update_class_instance_items(Node *p_instance) {
 	ERR_FAIL_NULL(p_instance);
 
+	p_instance->get_gdtype().ensure_bound(); // Theme items are registered in _bind_methods.
+
 	// Use the hierarchy to initialize all inherited theme caches. Setters carry the necessary
 	// context and will set the values appropriately.
 	StringName class_name = p_instance->get_class();
@@ -398,6 +400,11 @@ void ThemeDB::get_class_list(HashSet<StringName> &r_list) const {
 }
 
 void ThemeDB::get_class_items(const StringName &p_class_name, List<ThemeItemBind> *r_list, bool p_include_inherited, Theme::DataType p_filter_type) {
+	const ObjectGDType *gdtype = ClassDB::get_gdtype(p_class_name);
+	if (gdtype) {
+		gdtype->ensure_bound(); // Theme items are registered in _bind_methods.
+	}
+
 	List<StringName> class_hierarchy;
 	StringName class_name = p_class_name;
 	while (class_name != StringName()) {

@@ -2610,6 +2610,7 @@ ItemList::ItemList() {
 	set_focus_mode(FOCUS_ALL);
 	set_clip_contents(true);
 
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 }
 

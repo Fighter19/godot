@@ -39,6 +39,7 @@ const char *Curve::SIGNAL_RANGE_CHANGED = "range_changed";
 const char *Curve::SIGNAL_DOMAIN_CHANGED = "domain_changed";
 
 Curve::Curve() {
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 }
 
@@ -1350,6 +1351,7 @@ void Curve2D::_bind_methods() {
 }
 
 Curve2D::Curve2D() {
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 }
 
@@ -2394,5 +2396,6 @@ void Curve3D::_bind_methods() {
 }
 
 Curve3D::Curve3D() {
+	get_gdtype_static().ensure_bound(); // Fills base_property_helper.
 	property_helper.setup_for_instance(base_property_helper, this);
 }

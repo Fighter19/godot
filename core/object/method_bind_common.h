@@ -87,6 +87,7 @@ public:
 		return Variant();
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 #ifdef TOOLS_ENABLED
 		ERR_FAIL_COND_MSG(p_object && p_object->is_extension_placeholder() && p_object->get_class_name() == get_instance_class(), vformat("Cannot call method bind '%s' on placeholder instance.", MethodBind::get_name()));
@@ -108,6 +109,7 @@ public:
 		call_with_ptr_args<MB_T, P...>(reinterpret_cast<MB_T *>(p_object), method, p_args);
 #endif
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindT(void (MB_T::*p_method)(P...)) {
 		method = p_method;
@@ -171,6 +173,7 @@ public:
 		return Variant();
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 #ifdef TOOLS_ENABLED
 		ERR_FAIL_COND_MSG(p_object && p_object->is_extension_placeholder() && p_object->get_class_name() == get_instance_class(), vformat("Cannot call method bind '%s' on placeholder instance.", MethodBind::get_name()));
@@ -192,6 +195,7 @@ public:
 		call_with_ptr_argsc<MB_T, P...>(reinterpret_cast<MB_T *>(p_object), method, p_args);
 #endif
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindTC(void (MB_T::*p_method)(P...) const) {
 		method = p_method;
@@ -265,6 +269,7 @@ public:
 		return ret;
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 #ifdef TOOLS_ENABLED
 		ERR_FAIL_COND_MSG(p_object && p_object->is_extension_placeholder() && p_object->get_class_name() == get_instance_class(), vformat("Cannot call method bind '%s' on placeholder instance.", MethodBind::get_name()));
@@ -286,6 +291,7 @@ public:
 		call_with_ptr_args_ret<MB_T, R, P...>(reinterpret_cast<MB_T *>(p_object), method, p_args, r_ret);
 #endif
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindTR(R (MB_T::*p_method)(P...)) {
 		method = p_method;
@@ -360,6 +366,7 @@ public:
 		return ret;
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 #ifdef TOOLS_ENABLED
 		ERR_FAIL_COND_MSG(p_object && p_object->is_extension_placeholder() && p_object->get_class_name() == get_instance_class(), vformat("Cannot call method bind '%s' on placeholder instance.", MethodBind::get_name()));
@@ -381,6 +388,7 @@ public:
 		call_with_ptr_args_retc<MB_T, R, P...>(reinterpret_cast<MB_T *>(p_object), method, p_args, r_ret);
 #endif
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindTRC(R (MB_T::*p_method)(P...) const) {
 		method = p_method;
@@ -438,6 +446,7 @@ public:
 		return Variant();
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 		call_with_validated_variant_args_static_method(function, p_args);
 	}
@@ -447,6 +456,7 @@ public:
 		(void)r_ret;
 		call_with_ptr_args_static_method(function, p_args);
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindTS(void (*p_function)(P...)) {
 		function = p_function;
@@ -504,6 +514,7 @@ public:
 		return ret;
 	}
 
+#ifndef COMPACT_BINDINGS
 	virtual void validated_call(Object *p_object, const Variant **p_args, Variant *r_ret) const override {
 		call_with_validated_variant_args_static_method_ret(function, p_args, r_ret);
 	}
@@ -512,6 +523,7 @@ public:
 		(void)p_object;
 		call_with_ptr_args_static_method_ret(function, p_args, r_ret);
 	}
+#endif // COMPACT_BINDINGS
 
 	MethodBindTRS(R (*p_function)(P...)) {
 		function = p_function;
