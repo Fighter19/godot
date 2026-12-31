@@ -894,7 +894,9 @@ void register_scene_types() {
 	GDREGISTER_ABSTRACT_CLASS(Shader);
 	GDREGISTER_CLASS(ParticleProcessMaterial);
 	SceneTree::add_idle_callback(ParticleProcessMaterial::flush_changes);
-	ParticleProcessMaterial::init_shaders();
+	if constexpr (GD_IS_CLASS_ENABLED(ParticleProcessMaterial)) {
+		ParticleProcessMaterial::init_shaders();
+	}
 
 	GDREGISTER_VIRTUAL_CLASS(Mesh);
 	GDREGISTER_CLASS(MeshConvexDecompositionSettings);
@@ -927,7 +929,9 @@ void register_scene_types() {
 	GDREGISTER_CLASS(PanoramaSkyMaterial);
 	GDREGISTER_CLASS(PhysicalSkyMaterial);
 	SceneTree::add_idle_callback(BaseMaterial3D::flush_changes);
-	BaseMaterial3D::init_shaders();
+	if constexpr (GD_IS_CLASS_ENABLED(BaseMaterial3D)) {
+		BaseMaterial3D::init_shaders();
+	}
 
 	GDREGISTER_CLASS(MeshLibrary);
 
@@ -1317,6 +1321,7 @@ void register_scene_types() {
 
 	OS::get_singleton()->yield(); // may take time to init
 
+#ifndef PSP_ENABLED // Only the editor uses the names of the layers.
 	for (int i = 0; i < 20; i++) {
 		GLOBAL_DEF_BASIC(vformat("%s/layer_%d", PNAME("layer_names/2d_render"), i + 1), "");
 		GLOBAL_DEF_BASIC(vformat("%s/layer_%d", PNAME("layer_names/3d_render"), i + 1), "");
@@ -1336,11 +1341,16 @@ void register_scene_types() {
 	for (int i = 0; i < 32; i++) {
 		GLOBAL_DEF_BASIC(vformat("%s/layer_%d", PNAME("layer_names/avoidance"), i + 1), "");
 	}
+#endif
 
 	if (RenderingServer::get_singleton()) {
 		// RenderingServer needs to exist for this to succeed.
-		ColorPickerShape::init_shaders();
-		GraphEdit::init_shaders();
+		if constexpr (GD_IS_CLASS_ENABLED(ColorPicker)) {
+			ColorPickerShape::init_shaders();
+		}
+		if constexpr (GD_IS_CLASS_ENABLED(GraphEdit)) {
+			GraphEdit::init_shaders();
+		}
 #ifndef _3D_DISABLED
 		Trail3D::init_shaders();
 #endif //_3D_DISABLED
@@ -1404,7 +1414,9 @@ void unregister_scene_types() {
 
 	// StandardMaterial3D is not initialized when 3D is disabled, so it shouldn't be cleaned up either
 #ifndef _3D_DISABLED
-	BaseMaterial3D::finish_shaders();
+	if constexpr (GD_IS_CLASS_ENABLED(BaseMaterial3D)) {
+		BaseMaterial3D::finish_shaders();
+	}
 	PhysicalSkyMaterial::cleanup_shader();
 	PanoramaSkyMaterial::cleanup_shader();
 	ProceduralSkyMaterial::cleanup_shader();
@@ -1412,11 +1424,19 @@ void unregister_scene_types() {
 	Trail3D::finish_shaders();
 #endif // _3D_DISABLED
 
-	ParticleProcessMaterial::finish_shaders();
+	if constexpr (GD_IS_CLASS_ENABLED(ParticleProcessMaterial)) {
+		ParticleProcessMaterial::finish_shaders();
+	}
 	CanvasItemMaterial::finish_shaders();
-	ColorPickerShape::finish_shaders();
-	BlitMaterial::cleanup_shader();
-	GraphEdit::finish_shaders();
+	if constexpr (GD_IS_CLASS_ENABLED(ColorPicker)) {
+		ColorPickerShape::finish_shaders();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(BlitMaterial)) {
+		BlitMaterial::cleanup_shader();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(GraphEdit)) {
+		GraphEdit::finish_shaders();
+	}
 	SceneStringNames::free();
 
 	OS::get_singleton()->benchmark_end_measure("Scene", "Unregister Types");

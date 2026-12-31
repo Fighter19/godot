@@ -57,15 +57,22 @@
 #include FT_SIZES_H
 #include FT_MODULE_H
 #include FT_CONFIG_OPTIONS_H
-#if !defined(FT_CONFIG_OPTION_USE_BROTLI) && !defined(_MSC_VER)
+#if !defined(FT_CONFIG_OPTION_USE_BROTLI) && !defined(_MSC_VER) && !defined(PSP_ENABLED)
 #warning FreeType is configured without Brotli support, built-in fonts will not be available.
 #endif
 #endif
 
 /*************************************************************************/
 
-class TextServerFallback : public TextServerExtension {
-	GDCLASS(TextServerFallback, TextServerExtension);
+#ifdef COMPACT_BINDINGS
+// Nothing but this class implements a text server, so the class for scripted ones is not needed.
+#define TextServerFallbackBase TextServer
+#else
+#define TextServerFallbackBase TextServerExtension
+#endif
+
+class TextServerFallback : public TextServerFallbackBase {
+	GDCLASS(TextServerFallback, TextServerFallbackBase);
 	_THREAD_SAFE_CLASS_
 
 	HashMap<StringName, int32_t> feature_sets;

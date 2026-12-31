@@ -36,7 +36,9 @@
 #include "core/io/resource_saver.h"
 
 static Ref<ImageLoaderWebP> image_loader_webp;
+#ifndef PSP_ENABLED // Leaves out the encoder, 135 KiB.
 static Ref<ResourceSaverWebP> resource_saver_webp;
+#endif
 
 void initialize_webp_module(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
@@ -46,8 +48,10 @@ void initialize_webp_module(ModuleInitializationLevel p_level) {
 	image_loader_webp.instantiate();
 	ImageLoader::add_image_format_loader(image_loader_webp);
 
+#ifndef PSP_ENABLED
 	resource_saver_webp.instantiate();
 	ResourceSaver::add_resource_format_saver(resource_saver_webp);
+#endif
 }
 
 void uninitialize_webp_module(ModuleInitializationLevel p_level) {
@@ -58,6 +62,8 @@ void uninitialize_webp_module(ModuleInitializationLevel p_level) {
 	ImageLoader::remove_image_format_loader(image_loader_webp);
 	image_loader_webp.unref();
 
+#ifndef PSP_ENABLED
 	ResourceSaver::remove_resource_format_saver(resource_saver_webp);
 	resource_saver_webp.unref();
+#endif
 }

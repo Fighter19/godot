@@ -504,7 +504,9 @@ GDExtensionManager::GDExtensionManager() {
 	singleton = this;
 
 #ifndef DISABLE_DEPRECATED
+#ifndef COMPACT_BINDINGS
 	GDExtensionSpecialCompatHashes::initialize();
+#endif
 #endif
 }
 

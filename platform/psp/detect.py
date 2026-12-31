@@ -67,6 +67,8 @@ def get_flags():
         "disable_navigation_2d": True,
         "disable_navigation_3d": True,
         "disable_xr": True,
+        "disable_advanced_gui": True,
+        "brotli": False,
         "modules_enabled_by_default": False,
         "module_freetype_enabled": True,
         "module_gdscript_enabled": True,
@@ -138,6 +140,7 @@ def configure(env: "SConsEnvironment"):
             "LAZY_CLASS_BINDING",  # Register the members of a class when they are used.
             "COMPACT_BINDINGS",  # No call paths for GDExtension and C#.
             ("RID_ALLOC_MAX_CHUNK_BYTE_SIZE", 1024),  # Instead of 64 KiB for each type.
+            ("PAGED_ALLOCATOR_DEFAULT_PAGE_SIZE", 128),  # Instead of 4096 elements.
         ]
     )
     if env["target"] == "template_release":
@@ -152,7 +155,8 @@ def configure(env: "SConsEnvironment"):
     # -G0: no gp-relative small data, required for objects that end up in a PRX with
     # more than 64 KiB of small data (and what the PSPSDK itself is built with).
     env.Append(CCFLAGS=["-G0", "-ffunction-sections", "-fdata-sections", "-fno-ident"])
-    env.Append(CXXFLAGS=["-fno-use-cxa-atexit"])
+    env.Append(CCFLAGS=["-mno-check-zero-division"])
+    env.Append(CXXFLAGS=["-fno-use-cxa-atexit", "-fno-threadsafe-statics"])
     # The GNU dialects predefine `mips` as 1, which is a variable name in the engine.
     env.Append(CCFLAGS=["-Umips"])
 

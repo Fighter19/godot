@@ -86,3 +86,11 @@ ATOMIC_OP(and, &)
 ATOMIC_OP(or, |)
 ATOMIC_OP(xor, ^)
 }
+
+// Only the default terminate handler uses the real one, which takes up 50 KiB.
+extern "C" char *__cxa_demangle(const char *, char *, size_t *, int *r_status) {
+	if (r_status) {
+		*r_status = -2;
+	}
+	return nullptr;
+}

@@ -35,7 +35,8 @@
 #include "core/io/file_access.h"
 #include "core/object/script_backtrace.h"
 #include "core/os/time.h"
-#include "core/string/regex.h"
+#include "core/string/char_utils.h"
+#include "core/string/string_builder.h"
 #include "core/templates/rb_set.h"
 
 #include <cstdio>
@@ -169,10 +170,30 @@ RotatedFileLogger::RotatedFileLogger(const String &p_base_path, int p_max_files)
 		base_path(p_base_path.simplify_path()),
 		max_files(p_max_files > 0 ? p_max_files : 1) {
 	rotate_file();
+}
 
-	strip_ansi_regex.instantiate();
-	strip_ansi_regex->detach_from_objectdb(); // Note: This RegEx instance will exist longer than ObjectDB, therefore can't be registered in ObjectDB.
-	strip_ansi_regex->compile("\u001b\\[((?:\\d|;)*)([a-zA-Z])");
+static String strip_ansi_codes(const String &p_text) {
+	if (!p_text.contains_char(0x1b)) {
+		return p_text;
+	}
+	StringBuilder result;
+	int from = 0;
+	for (int i = 0; i + 1 < p_text.length(); i++) {
+		if (p_text[i] != 0x1b || p_text[i + 1] != '[') {
+			continue;
+		}
+		int end = i + 2;
+		while (is_digit(p_text[end]) || p_text[end] == ';') {
+			end++;
+		}
+		if (is_ascii_alphabet_char(p_text[end])) {
+			result += p_text.substr(from, i - from);
+			from = end + 1;
+			i = end;
+		}
+	}
+	result += p_text.substr(from);
+	return result.as_string();
 }
 
 void RotatedFileLogger::logv(const char *p_format, va_list p_list, bool p_err) {
@@ -196,7 +217,7 @@ void RotatedFileLogger::logv(const char *p_format, va_list p_list, bool p_err) {
 		// Strip ANSI escape codes (such as those inserted by `print_rich()`)
 		// before writing to file, as text editors cannot display those
 		// correctly.
-		file->store_string(strip_ansi_regex->sub(String::utf8(buf), "", true));
+		file->store_string(strip_ansi_codes(String::utf8(buf)));
 
 		if (len >= static_buf_size) {
 			Memory::free_static(buf);

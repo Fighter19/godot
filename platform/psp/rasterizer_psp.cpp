@@ -70,17 +70,10 @@ void MaterialStoragePSP::shader_set_code(RID p_shader, const String &p_code) {
 		}
 	}
 	shader_blend[p_shader] = blend;
-	shader_code[p_shader] = p_code;
-}
-
-String MaterialStoragePSP::shader_get_code(RID p_shader) const {
-	const String *code = shader_code.getptr(p_shader);
-	return code ? *code : String();
 }
 
 void MaterialStoragePSP::shader_free(RID p_rid) {
 	shader_blend.erase(p_rid);
-	shader_code.erase(p_rid);
 	MaterialStorage::shader_free(p_rid);
 }
 

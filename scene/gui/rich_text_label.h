@@ -656,7 +656,14 @@ private:
 	bool shortcut_keys_enabled = true;
 
 	// Context menu.
+#ifdef PSP_ENABLED
+	// Nobody can use them without a mouse, and they would pull in PopupMenu.
+	static constexpr bool CONTEXT_MENU_AVAILABLE = false;
+	static constexpr PopupMenu *menu = nullptr;
+#else
+	static constexpr bool CONTEXT_MENU_AVAILABLE = true;
 	PopupMenu *menu = nullptr;
+#endif
 	void _generate_context_menu();
 	void _update_context_menu();
 	Key _get_menu_action_accelerator(const String &p_action);

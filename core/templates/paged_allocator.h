@@ -40,7 +40,11 @@
 #include <type_traits>
 #include <typeinfo> // IWYU pragma: keep // Used in macro.
 
-template <typename T, bool thread_safe = false, uint32_t DEFAULT_PAGE_SIZE = 4096>
+#ifndef PAGED_ALLOCATOR_DEFAULT_PAGE_SIZE
+#define PAGED_ALLOCATOR_DEFAULT_PAGE_SIZE 4096
+#endif
+
+template <typename T, bool thread_safe = false, uint32_t DEFAULT_PAGE_SIZE = PAGED_ALLOCATOR_DEFAULT_PAGE_SIZE>
 class PagedAllocator {
 	T **page_pool = nullptr;
 	T ***available_pool = nullptr;

@@ -38,8 +38,10 @@ MaterialStorage *MaterialStorage::singleton = nullptr;
 
 MaterialStorage::MaterialStorage() {
 	singleton = this;
+#ifndef PSP_ENABLED
 	ShaderCompiler::DefaultIdentifierActions actions;
 	dummy_compiler.initialize(actions);
+#endif
 }
 
 MaterialStorage::~MaterialStorage() {
@@ -159,6 +161,7 @@ void MaterialStorage::shader_free(RID p_rid) {
 }
 
 void MaterialStorage::shader_set_code(RID p_shader, const String &p_code) {
+#ifndef PSP_ENABLED
 	DummyShader *shader = shader_owner.get_or_null(p_shader);
 	ERR_FAIL_NULL(shader);
 	if (p_code.is_empty()) {
@@ -190,9 +193,11 @@ void MaterialStorage::shader_set_code(RID p_shader, const String &p_code) {
 
 	Error err = MaterialStorage::get_singleton()->dummy_compiler.compile(new_mode, p_code, &actions, "", gen_code);
 	ERR_FAIL_COND_MSG(err != OK, "Shader compilation failed.");
+#endif
 }
 
 void MaterialStorage::get_shader_parameter_list(RID p_shader, List<PropertyInfo> *p_param_list) const {
+#ifndef PSP_ENABLED
 	DummyShader *shader = shader_owner.get_or_null(p_shader);
 	ERR_FAIL_NULL(shader);
 
@@ -228,6 +233,7 @@ void MaterialStorage::get_shader_parameter_list(RID p_shader, List<PropertyInfo>
 		pi.name = uniform_name;
 		p_param_list->push_back(pi);
 	}
+#endif
 }
 
 RID MaterialStorage::material_allocate() {
@@ -260,6 +266,7 @@ void MaterialStorage::material_set_next_pass(RID p_material, RID p_next_material
 }
 
 void MaterialStorage::material_get_instance_shader_parameters(RID p_material, List<InstanceShaderParam> *r_parameters) {
+#ifndef PSP_ENABLED
 	DummyMaterial *material = material_owner.get_or_null(p_material);
 	ERR_FAIL_NULL(material);
 	DummyShader *shader = shader_owner.get_or_null(material->shader);
@@ -281,4 +288,5 @@ void MaterialStorage::material_get_instance_shader_parameters(RID p_material, Li
 	if (material->next_pass.is_valid()) {
 		material_get_instance_shader_parameters(material->next_pass, r_parameters);
 	}
+#endif
 }

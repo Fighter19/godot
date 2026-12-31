@@ -64,7 +64,9 @@ void ImageLoaderWebP::get_recognized_extensions(List<String> *p_extensions) cons
 
 ImageLoaderWebP::ImageLoaderWebP() {
 	Image::_webp_mem_loader_func = _webp_mem_loader_func;
+#ifndef PSP_ENABLED
 	Image::webp_lossy_packer = WebPCommon::_webp_lossy_pack;
 	Image::webp_lossless_packer = WebPCommon::_webp_lossless_pack;
+#endif
 	Image::webp_unpacker = WebPCommon::_webp_unpack;
 }

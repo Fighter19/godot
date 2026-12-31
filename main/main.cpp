@@ -3305,9 +3305,11 @@ Error Main::setup2(bool p_show_boot_logo) {
 
 	tsman = memnew(TextServerManager);
 	if (tsman) {
+#ifndef PSP_ENABLED
 		Ref<TextServerDummy> ts;
 		ts.instantiate();
 		tsman->add_interface(ts);
+#endif
 	}
 
 #ifndef PHYSICS_3D_DISABLED

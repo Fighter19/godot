@@ -2527,7 +2527,7 @@ void RichTextLabel::_accessibility_update_line(RID p_id, ItemFrame *p_frame, int
 }
 
 void RichTextLabel::_accessibility_action_menu(const Variant &p_data) {
-	if (context_menu_enabled) {
+	if (CONTEXT_MENU_AVAILABLE && context_menu_enabled) {
 		_update_context_menu();
 		menu->set_position(get_screen_position());
 		menu->reset_size();
@@ -3198,7 +3198,7 @@ void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
 			return;
 		}
 
-		if (b->get_button_index() == MouseButton::RIGHT && context_menu_enabled) {
+		if (b->get_button_index() == MouseButton::RIGHT && CONTEXT_MENU_AVAILABLE && context_menu_enabled) {
 			_update_context_menu();
 			menu->set_position(get_screen_transform().xform(b->get_position()));
 			menu->reset_size();
@@ -3344,7 +3344,7 @@ void RichTextLabel::gui_input(const Ref<InputEvent> &p_event) {
 				}
 			}
 			if (k->is_action("ui_menu", true)) {
-				if (context_menu_enabled) {
+				if (CONTEXT_MENU_AVAILABLE && context_menu_enabled) {
 					_update_context_menu();
 					menu->set_position(get_screen_position());
 					menu->reset_size();
@@ -8599,15 +8599,18 @@ Size2 RichTextLabel::get_minimum_size() const {
 
 // Context menu.
 void RichTextLabel::_generate_context_menu() {
+#ifndef PSP_ENABLED
 	menu = memnew(PopupMenu);
 	add_child(menu, false, INTERNAL_MODE_FRONT);
 	menu->connect(SceneStringName(id_pressed), callable_mp(this, &RichTextLabel::menu_option));
 
 	menu->add_item(ETR("Copy"), MENU_COPY);
 	menu->add_item(ETR("Select All"), MENU_SELECT_ALL);
+#endif
 }
 
 void RichTextLabel::_update_context_menu() {
+#ifndef PSP_ENABLED
 	if (!menu) {
 		_generate_context_menu();
 	}
@@ -8625,6 +8628,7 @@ void RichTextLabel::_update_context_menu() {
 	MENU_ITEM_ACTION_DISABLED(menu, MENU_SELECT_ALL, "ui_text_select_all", !selection.enabled)
 
 #undef MENU_ITEM_ACTION_DISABLED
+#endif
 }
 
 Key RichTextLabel::_get_menu_action_accelerator(const String &p_action) {

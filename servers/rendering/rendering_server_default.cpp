@@ -36,7 +36,11 @@
 #include "core/profiling/profiling.h"
 #include "servers/display/display_server.h"
 #include "servers/rendering/renderer_canvas_cull.h"
+#ifdef PSP_ENABLED
+#include "platform/psp/rendering_method_psp.h"
+#else
 #include "servers/rendering/renderer_scene_cull.h"
+#endif
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server_globals.h"
 
@@ -243,7 +247,11 @@ void RenderingServerDefault::_init() {
 
 	RSG::canvas = memnew(RendererCanvasCull);
 	RSG::viewport = memnew(RendererViewport);
+#ifdef PSP_ENABLED
+	RenderingMethodPSP *sr = memnew(RenderingMethodPSP);
+#else
 	RendererSceneCull *sr = memnew(RendererSceneCull);
+#endif
 	RSG::camera_attributes = memnew(RendererCameraAttributes);
 	RSG::scene = sr;
 	RSG::rasterizer = RendererCompositor::create();
@@ -257,7 +265,9 @@ void RenderingServerDefault::_init() {
 	RSG::gi = RSG::rasterizer->get_gi();
 	RSG::fog = RSG::rasterizer->get_fog();
 	RSG::canvas_render = RSG::rasterizer->get_canvas();
+#ifndef PSP_ENABLED
 	sr->set_scene_render(RSG::rasterizer->get_scene());
+#endif
 }
 
 void RenderingServerDefault::_finish() {

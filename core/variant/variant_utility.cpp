@@ -1583,6 +1583,12 @@ static _FORCE_INLINE_ Variant::Type get_ret_type_helper(void (*p_func)(P...)) {
 	}; \
 	register_utility_function<Func_##m_func>(#m_func, m_args)
 
+#if defined(COMPACT_BINDINGS) && !defined(DEBUG_ENABLED)
+// Argument names are for errors and the editor.
+#define sarray(...) Vector<String>()
+#define ARGUMENT_NAMES_DISABLED
+#endif
+
 struct VariantUtilityFunctionInfo {
 	void (*call_utility)(Variant *r_ret, const Variant **p_args, int p_argcount, Callable::CallError &r_error) = nullptr;
 	Variant::ValidatedUtilityFunction validated_call_utility = nullptr;
@@ -1617,9 +1623,11 @@ static void register_utility_function(const String &p_name, const Vector<String>
 	bfi.is_vararg = T::is_vararg();
 	bfi.argnames = p_argnames;
 	bfi.argcount = T::get_argument_count();
+#ifndef ARGUMENT_NAMES_DISABLED
 	if (!bfi.is_vararg) {
 		ERR_FAIL_COND_MSG(p_argnames.size() != bfi.argcount, vformat("Wrong number of arguments binding utility function: '%s'.", name));
 	}
+#endif
 	bfi.get_arg_type = T::get_argument_type;
 	bfi.return_type = T::get_return_type();
 	bfi.type = T::get_type();
@@ -1856,10 +1864,19 @@ MethodInfo Variant::get_utility_function_info(const StringName &p_name) {
 		if (bfi->is_vararg) {
 			info.flags |= METHOD_FLAG_VARARG;
 		}
-		for (int i = 0; i < bfi->argnames.size(); ++i) {
+#ifdef ARGUMENT_NAMES_DISABLED
+		const int argument_count = bfi->is_vararg ? 0 : bfi->argcount;
+#else
+		const int argument_count = bfi->argnames.size();
+#endif
+		for (int i = 0; i < argument_count; ++i) {
 			PropertyInfo p_arg;
 			p_arg.type = bfi->get_arg_type(i);
+#ifdef ARGUMENT_NAMES_DISABLED
+			p_arg.name = "arg" + itos(i + 1);
+#else
 			p_arg.name = bfi->argnames[i];
+#endif
 			info.arguments.push_back(p_arg);
 		}
 	}
@@ -1889,9 +1906,13 @@ String Variant::get_utility_function_argument_name(const StringName &p_name, int
 	if (!bfi) {
 		return String();
 	}
+#ifdef ARGUMENT_NAMES_DISABLED
+	return "arg" + itos(p_arg + 1);
+#else
 	ERR_FAIL_INDEX_V(p_arg, bfi->argnames.size(), String());
 	ERR_FAIL_COND_V(bfi->is_vararg, String());
 	return bfi->argnames[p_arg];
+#endif
 }
 
 bool Variant::has_utility_function_return_value(const StringName &p_name) {

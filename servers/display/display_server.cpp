@@ -64,9 +64,25 @@ DisplayServer *DisplayServer::singleton = nullptr;
 bool DisplayServer::window_early_clear_override_enabled = false;
 Color DisplayServer::window_early_clear_override_color = Color(0, 0, 0, 0);
 
+#ifdef PSP_ENABLED
+// The last entry has to be the headless one. This stands in for it without the code for it.
+static DisplayServer *_create_no_display_server(const String &, DisplayServerEnums::WindowMode, DisplayServerEnums::VSyncMode, uint32_t, const Vector2i *, const Vector2i &, int, DisplayServerEnums::Context, int64_t, Error &r_error) {
+	r_error = ERR_UNAVAILABLE;
+	return nullptr;
+}
+
+static Vector<String> _get_no_rendering_drivers() {
+	return Vector<String>();
+}
+
+DisplayServer::DisplayServerCreate DisplayServer::server_create_functions[DisplayServer::MAX_SERVERS] = {
+	{ "headless", &_create_no_display_server, &_get_no_rendering_drivers }
+};
+#else
 DisplayServer::DisplayServerCreate DisplayServer::server_create_functions[DisplayServer::MAX_SERVERS] = {
 	{ "headless", &DisplayServerHeadless::create_func, &DisplayServerHeadless::get_rendering_drivers_func }
 };
+#endif
 
 int DisplayServer::server_create_count = 1;
 

@@ -476,7 +476,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 				set_caret_at_pixel_pos(b->get_position().x);
 			}
 
-			if (context_menu_enabled) {
+			if (CONTEXT_MENU_AVAILABLE && context_menu_enabled) {
 				_update_context_menu();
 				menu->set_position(get_screen_transform().xform(get_local_mouse_position()));
 				menu->reset_size();
@@ -701,7 +701,7 @@ void LineEdit::gui_input(const Ref<InputEvent> &p_event) {
 	}
 
 	// Open context menu.
-	if (context_menu_enabled) {
+	if (CONTEXT_MENU_AVAILABLE && context_menu_enabled) {
 		if (p_event->is_action("ui_menu", true)) {
 			_update_context_menu();
 			Point2 pos = Point2(get_caret_pixel_pos().x, (get_size().y + theme_cache.font->get_height(theme_cache.font_size)) / 2);
@@ -1248,6 +1248,9 @@ void LineEdit::_accessibility_action_set_value(const Variant &p_data) {
 }
 
 void LineEdit::_accessibility_action_menu(const Variant &p_data) {
+	if (!CONTEXT_MENU_AVAILABLE) {
+		return;
+	}
 	_update_context_menu();
 
 	Point2 pos = Point2(get_caret_pixel_pos().x, (get_size().y + theme_cache.font->get_height(theme_cache.font_size)) / 2);
@@ -3271,6 +3274,7 @@ Key LineEdit::_get_menu_action_accelerator(const String &p_action) {
 }
 
 void LineEdit::_generate_context_menu() {
+#ifndef PSP_ENABLED
 	menu = memnew(PopupMenu);
 	add_child(menu, false, INTERNAL_MODE_FRONT);
 
@@ -3326,9 +3330,11 @@ void LineEdit::_generate_context_menu() {
 
 	menu->connect(SceneStringName(focus_entered), callable_mp(this, &LineEdit::_validate_caret_can_draw));
 	menu->connect(SceneStringName(focus_exited), callable_mp(this, &LineEdit::_validate_caret_can_draw));
+#endif
 }
 
 void LineEdit::_update_context_menu() {
+#ifndef PSP_ENABLED
 	if (!menu) {
 		_generate_context_menu();
 	}
@@ -3381,6 +3387,7 @@ void LineEdit::_update_context_menu() {
 #undef MENU_ITEM_ACTION
 #undef MENU_ITEM_DISABLED
 #undef MENU_ITEM_CHECKED
+#endif
 }
 
 void LineEdit::_validate_property(PropertyInfo &p_property) const {

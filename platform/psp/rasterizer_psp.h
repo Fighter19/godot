@@ -43,7 +43,6 @@ class MaterialStoragePSP : public RendererDummy::MaterialStorage {
 
 	HashMap<RID, GuContext::BlendMode> shader_blend;
 	HashMap<RID, RID> material_shader;
-	HashMap<RID, String> shader_code;
 
 public:
 	static MaterialStoragePSP *get_singleton() { return psp_singleton; }
@@ -51,7 +50,6 @@ public:
 	GuContext::BlendMode get_blend_mode(RID p_material) const;
 
 	virtual void shader_set_code(RID p_shader, const String &p_code) override;
-	virtual String shader_get_code(RID p_shader) const override;
 	virtual void shader_free(RID p_rid) override;
 	virtual void material_set_shader(RID p_material, RID p_shader) override;
 	virtual void material_free(RID p_rid) override;

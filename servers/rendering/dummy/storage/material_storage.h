@@ -52,7 +52,9 @@ private:
 
 	mutable RID_Owner<DummyShader, true> shader_owner;
 
+#ifndef PSP_ENABLED // Has its own parser for the few things that work.
 	ShaderCompiler dummy_compiler;
+#endif
 	HashSet<RID> dummy_embedded_set;
 
 	struct DummyMaterial {

@@ -156,7 +156,9 @@ static MovieWriterPNGWAV *writer_pngwav = nullptr;
 void register_server_types() {
 	OS::get_singleton()->benchmark_begin_measure("Servers", "Register Extensions");
 
+#ifndef PSP_ENABLED
 	shader_types = memnew(ShaderTypes);
+#endif
 
 	GDREGISTER_CLASS(TextServerManager);
 	GDREGISTER_ABSTRACT_CLASS(TextServer);
@@ -403,7 +405,9 @@ void unregister_server_types() {
 #ifdef DEBUG_ENABLED
 	ServersDebugger::deinitialize();
 #endif
+#ifndef PSP_ENABLED
 	memdelete(shader_types);
+#endif
 	if constexpr (GD_IS_CLASS_ENABLED(MovieWriterPNGWAV)) {
 		memdelete(writer_pngwav);
 	}

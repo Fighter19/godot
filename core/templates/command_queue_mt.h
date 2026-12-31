@@ -304,6 +304,8 @@ public:
 	}
 
 	CommandQueueMT() {
+#ifdef THREADS_ENABLED
 		command_mem.reserve(DEFAULT_COMMAND_MEM_SIZE_KB * 1024);
+#endif
 	}
 };

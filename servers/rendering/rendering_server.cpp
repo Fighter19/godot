@@ -2519,6 +2519,7 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("skeleton_bone_get_transform_2d", "skeleton", "bone"), &RenderingServer::skeleton_bone_get_transform_2d);
 	ClassDB::bind_method(D_METHOD("skeleton_set_base_transform_2d", "skeleton", "base_transform"), &RenderingServer::skeleton_set_base_transform_2d);
 
+#ifndef PSP_ENABLED // 3D only.
 	/* Light API */
 
 	ClassDB::bind_method(D_METHOD("directional_light_create"), &RenderingServer::directional_light_create);
@@ -2712,6 +2713,7 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("lightmap_set_baked_exposure_normalization", "lightmap", "baked_exposure"), &RenderingServer::lightmap_set_baked_exposure_normalization);
 
 	ClassDB::bind_method(D_METHOD("lightmap_set_probe_capture_update_speed", "speed"), &RenderingServer::lightmap_set_probe_capture_update_speed);
+#endif
 
 	/* PARTICLES API */
 
@@ -2785,6 +2787,7 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::PARTICLES_DRAW_ORDER_REVERSE_LIFETIME);
 	BIND_ENUM_CONSTANT(RSE::PARTICLES_DRAW_ORDER_VIEW_DEPTH);
 
+#ifndef PSP_ENABLED // 3D only.
 	/* PARTICLES COLLISION */
 
 	ClassDB::bind_method(D_METHOD("particles_collision_create"), &RenderingServer::particles_collision_create);
@@ -2855,6 +2858,7 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("camera_set_camera_attributes", "camera", "effects"), &RenderingServer::camera_set_camera_attributes);
 	ClassDB::bind_method(D_METHOD("camera_set_compositor", "camera", "compositor"), &RenderingServer::camera_set_compositor);
 	ClassDB::bind_method(D_METHOD("camera_set_use_vertical_aspect", "camera", "enable"), &RenderingServer::camera_set_use_vertical_aspect);
+#endif
 
 	/* VIEWPORT */
 
@@ -3028,6 +3032,7 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_UPDATE_ALWAYS);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_UPDATE_MAX);
 
+#ifndef PSP_ENABLED // 3D only.
 	/* SKY API */
 
 	ClassDB::bind_method(D_METHOD("sky_create"), &RenderingServer::sky_create);
@@ -3298,6 +3303,7 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::BAKE_CHANNEL_NORMAL);
 	BIND_ENUM_CONSTANT(RSE::BAKE_CHANNEL_ORM);
 	BIND_ENUM_CONSTANT(RSE::BAKE_CHANNEL_EMISSION);
+#endif
 
 	/* CANVAS (2D) */
 

@@ -232,19 +232,35 @@ void register_core_types() {
 
 	GDREGISTER_ABSTRACT_CLASS(WorkerThreadPool);
 
-	ClassDB::register_custom_instance_class<HTTPClient>();
+	if constexpr (GD_IS_CLASS_ENABLED(HTTPClient)) {
+		ClassDB::register_custom_instance_class<HTTPClient>();
+	}
 
 	// Crypto
 	GDREGISTER_CLASS(HashingContext);
 	GDREGISTER_CLASS(AESContext);
-	ClassDB::register_custom_instance_class<X509Certificate>();
-	ClassDB::register_custom_instance_class<CryptoKey>();
+	if constexpr (GD_IS_CLASS_ENABLED(X509Certificate)) {
+		ClassDB::register_custom_instance_class<X509Certificate>();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(CryptoKey)) {
+		ClassDB::register_custom_instance_class<CryptoKey>();
+	}
 	GDREGISTER_ABSTRACT_CLASS(TLSOptions);
-	ClassDB::register_custom_instance_class<HMACContext>();
-	ClassDB::register_custom_instance_class<Crypto>();
-	ClassDB::register_custom_instance_class<StreamPeerTLS>();
-	ClassDB::register_custom_instance_class<PacketPeerDTLS>();
-	ClassDB::register_custom_instance_class<DTLSServer>();
+	if constexpr (GD_IS_CLASS_ENABLED(HMACContext)) {
+		ClassDB::register_custom_instance_class<HMACContext>();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(Crypto)) {
+		ClassDB::register_custom_instance_class<Crypto>();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(StreamPeerTLS)) {
+		ClassDB::register_custom_instance_class<StreamPeerTLS>();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(PacketPeerDTLS)) {
+		ClassDB::register_custom_instance_class<PacketPeerDTLS>();
+	}
+	if constexpr (GD_IS_CLASS_ENABLED(DTLSServer)) {
+		ClassDB::register_custom_instance_class<DTLSServer>();
+	}
 
 	if constexpr (GD_IS_CLASS_ENABLED(Crypto)) {
 		resource_format_saver_crypto.instantiate();
@@ -325,7 +341,9 @@ void register_core_types() {
 
 	GDREGISTER_ABSTRACT_CLASS(IP);
 	GDREGISTER_CLASS(CoreBind::Geometry2D);
+#ifndef PSP_ENABLED
 	GDREGISTER_CLASS(CoreBind::Geometry3D);
+#endif
 	GDREGISTER_CLASS(CoreBind::ResourceLoader);
 	GDREGISTER_CLASS(CoreBind::ResourceSaver);
 	GDREGISTER_CLASS(CoreBind::OS);
@@ -345,7 +363,9 @@ void register_core_types() {
 	ip = IP::create();
 
 	_geometry_2d = memnew(CoreBind::Geometry2D);
+#ifndef PSP_ENABLED
 	_geometry_3d = memnew(CoreBind::Geometry3D);
+#endif
 
 	_resource_loader = memnew(CoreBind::ResourceLoader);
 	_resource_saver = memnew(CoreBind::ResourceSaver);
@@ -390,7 +410,9 @@ void register_core_singletons() {
 
 	Engine::get_singleton()->add_singleton(Engine::Singleton("IP", IP::get_singleton(), "IP"));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Geometry2D", CoreBind::Geometry2D::get_singleton()));
+#ifndef PSP_ENABLED
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Geometry3D", CoreBind::Geometry3D::get_singleton()));
+#endif
 	Engine::get_singleton()->add_singleton(Engine::Singleton("ResourceLoader", CoreBind::ResourceLoader::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("ResourceSaver", CoreBind::ResourceSaver::get_singleton()));
 	Engine::get_singleton()->add_singleton(Engine::Singleton("Marshalls", CoreBind::Marshalls::get_singleton()));
@@ -448,7 +470,9 @@ void unregister_core_types() {
 	memdelete(_resource_saver);
 	memdelete(_resource_loader);
 
+#ifndef PSP_ENABLED
 	memdelete(_geometry_3d);
+#endif
 	memdelete(_geometry_2d);
 
 	memdelete(gdextension_manager);

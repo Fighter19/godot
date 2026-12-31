@@ -131,9 +131,18 @@ private:
 	bool context_menu_enabled = true;
 	bool emoji_menu_enabled = true;
 	bool backspace_deletes_composite_character_enabled = false;
+#ifdef PSP_ENABLED
+	// Nobody can use them without a mouse, and they would pull in PopupMenu.
+	static constexpr bool CONTEXT_MENU_AVAILABLE = false;
+	static constexpr PopupMenu *menu = nullptr;
+	static constexpr PopupMenu *menu_dir = nullptr;
+	static constexpr PopupMenu *menu_ctl = nullptr;
+#else
+	static constexpr bool CONTEXT_MENU_AVAILABLE = true;
 	PopupMenu *menu = nullptr;
 	PopupMenu *menu_dir = nullptr;
 	PopupMenu *menu_ctl = nullptr;
+#endif
 
 	bool caret_mid_grapheme_enabled = false;
 

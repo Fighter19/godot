@@ -9,8 +9,12 @@ env.add_source_files(env.scene_sources, "*.cpp")
 
 SConscript("icons/SCsub")
 
+default_font = "#thirdparty/fonts/OpenSans_SemiBold.woff2"
+if env["platform"] == "psp":
+    default_font = "#platform/psp/fonts/OpenSans_SemiBold.ttf"  # Uncompressed, with fewer characters.
+
 env.CommandNoCache(
     "#scene/theme/default_font.gen.h",
-    "#thirdparty/fonts/OpenSans_SemiBold.woff2",
+    default_font,
     env.Run(default_theme_builders.make_fonts_header),
 )

@@ -739,7 +739,11 @@ void OS::add_frame_delay(bool p_can_draw, bool p_wake_for_events) {
 }
 
 Error OS::setup_remote_filesystem(const String &p_server_host, int p_port, const String &p_password, String &r_project_path) {
+#ifdef PSP_ENABLED
+	return ERR_UNAVAILABLE;
+#else
 	return default_rfs.synchronize_with_server(p_server_host, p_port, p_password, r_project_path);
+#endif
 }
 
 OS::PreferredTextureFormat OS::get_preferred_texture_format() const {

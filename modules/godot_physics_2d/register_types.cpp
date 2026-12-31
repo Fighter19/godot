@@ -47,7 +47,11 @@ static PhysicsServer2D *_createGodotPhysics2DCallback() {
 
 	PhysicsServer2D *physics_server_2d = memnew(GodotPhysicsServer2D(using_threads));
 
+#ifdef THREADS_ENABLED
 	return memnew(PhysicsServer2DWrapMT(physics_server_2d, using_threads));
+#else
+	return physics_server_2d; // Nothing to wrap, all calls come from the same thread.
+#endif
 }
 
 void initialize_godot_physics_2d_module(ModuleInitializationLevel p_level) {

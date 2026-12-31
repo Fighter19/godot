@@ -30,6 +30,12 @@
 
 #include "variant_construct.h"
 
+#if defined(COMPACT_BINDINGS) && !defined(DEBUG_ENABLED)
+// Argument names are for errors and the editor.
+#define sarray(...) Vector<String>()
+#define ARGUMENT_NAMES_DISABLED
+#endif
+
 struct VariantConstructData {
 	void (*construct)(Variant &r_base, const Variant **p_args, Callable::CallError &r_error) = nullptr;
 	Variant::ValidatedConstructor validated_construct = nullptr;
@@ -43,7 +49,9 @@ static LocalVector<VariantConstructData> construct_data[Variant::VARIANT_MAX];
 
 template <typename T>
 static void add_constructor(const Vector<String> &p_arg_names) {
+#ifndef ARGUMENT_NAMES_DISABLED
 	ERR_FAIL_COND_MSG(p_arg_names.size() != T::get_argument_count(), vformat("Argument names size mismatch for '%s'.", Variant::get_type_name(T::get_base_type())));
+#endif
 
 	VariantConstructData cd;
 	cd.construct = T::construct;
@@ -322,7 +330,11 @@ Variant::Type Variant::get_constructor_argument_type(Variant::Type p_type, int p
 String Variant::get_constructor_argument_name(Variant::Type p_type, int p_constructor, int p_argument) {
 	ERR_FAIL_INDEX_V(p_type, Variant::VARIANT_MAX, String());
 	ERR_FAIL_INDEX_V(p_constructor, (int)construct_data[p_type].size(), String());
+#ifdef ARGUMENT_NAMES_DISABLED
+	return "arg" + itos(p_argument + 1);
+#else
 	return construct_data[p_type][p_constructor].arg_names[p_argument];
+#endif
 }
 
 void Variant::get_constructor_list(Type p_type, List<MethodInfo> *r_list) {

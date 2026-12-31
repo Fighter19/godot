@@ -215,31 +215,31 @@ static _FORCE_INLINE_ void vc_convert_ptrcall(void (T::*p_method)(P...) const, v
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count(R (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count(R (T::*p_method)(P...)) {
 	return sizeof...(P);
 }
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count(R (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count(R (T::*p_method)(P...) const) {
 	return sizeof...(P);
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count(void (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count(void (T::*p_method)(P...)) {
 	return sizeof...(P);
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count(void (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count(void (T::*p_method)(P...) const) {
 	return sizeof...(P);
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count(R (*p_method)(T *, P...)) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count(R (*p_method)(T *, P...)) {
 	return sizeof...(P);
 }
 
 template <typename R, typename... P>
-static _FORCE_INLINE_ int vc_get_argument_count_static(R (*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ int vc_get_argument_count_static(R (*p_method)(P...)) {
 	return sizeof...(P);
 }
 
@@ -273,99 +273,99 @@ static _FORCE_INLINE_ Variant::Type vc_get_argument_type_static(R (*p_method)(P.
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(R (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(R (T::*p_method)(P...)) {
 	return GetTypeInfo<R>::VARIANT_TYPE;
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(R (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(R (T::*p_method)(P...) const) {
 	return GetTypeInfo<R>::VARIANT_TYPE;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(void (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(void (T::*p_method)(P...)) {
 	return Variant::NIL;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(void (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(void (T::*p_method)(P...) const) {
 	return Variant::NIL;
 }
 
 template <typename R, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(R (*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(R (*p_method)(P...)) {
 	return GetTypeInfo<R>::VARIANT_TYPE;
 }
 
 template <typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_return_type(void (*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_return_type(void (*p_method)(P...)) {
 	return Variant::NIL;
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type(R (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type(R (T::*p_method)(P...)) {
 	return true;
 }
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type(R (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type(R (T::*p_method)(P...) const) {
 	return true;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type(void (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type(void (T::*p_method)(P...)) {
 	return false;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type(void (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type(void (T::*p_method)(P...) const) {
 	return false;
 }
 
 template <typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type_static(void (*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type_static(void (*p_method)(P...)) {
 	return false;
 }
 
 template <typename R, typename... P>
-static _FORCE_INLINE_ bool vc_has_return_type_static(R (*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_has_return_type_static(R (*p_method)(P...)) {
 	return true;
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ bool vc_is_const(R (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_is_const(R (T::*p_method)(P...)) {
 	return false;
 }
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ bool vc_is_const(R (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ bool vc_is_const(R (T::*p_method)(P...) const) {
 	return true;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ bool vc_is_const(void (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ bool vc_is_const(void (T::*p_method)(P...)) {
 	return false;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ bool vc_is_const(void (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ bool vc_is_const(void (T::*p_method)(P...) const) {
 	return true;
 }
 
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_base_type(R (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_base_type(R (T::*p_method)(P...)) {
 	return GetTypeInfo<T>::VARIANT_TYPE;
 }
 template <typename R, typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_base_type(R (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_base_type(R (T::*p_method)(P...) const) {
 	return GetTypeInfo<T>::VARIANT_TYPE;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...)) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...)) {
 	return GetTypeInfo<T>::VARIANT_TYPE;
 }
 
 template <typename T, typename... P>
-static _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...) const) {
+static constexpr _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...) const) {
 	return GetTypeInfo<T>::VARIANT_TYPE;
 }
 
@@ -380,31 +380,31 @@ static _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...) c
 		static void ptrcall(void *p_base, const void **p_args, void *r_ret, int p_argcount) { \
 			vc_ptrcall(m_method_ptr, p_base, p_args, r_ret); \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return vc_get_argument_count(m_method_ptr); \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return vc_get_argument_type(m_method_ptr, p_arg); \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return vc_get_return_type(m_method_ptr); \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return vc_has_return_type(m_method_ptr); \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return vc_is_const(m_method_ptr); \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return false; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return false; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return vc_get_base_type(m_method_ptr); \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -420,31 +420,31 @@ static _FORCE_INLINE_ Variant::Type vc_get_base_type(void (T::*p_method)(P...) c
 		static void ptrcall(void *p_base, const void **p_args, void *r_ret, int p_argcount) { \
 			vc_convert_ptrcall<m_class>(m_method_ptr, p_base, p_args, r_ret); \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return vc_get_argument_count(m_method_ptr); \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return vc_get_argument_type(m_method_ptr, p_arg); \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return vc_get_return_type(m_method_ptr); \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return vc_has_return_type(m_method_ptr); \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return vc_is_const(m_method_ptr); \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return false; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return false; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return GetTypeInfo<m_class>::VARIANT_TYPE; \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -470,31 +470,31 @@ static _FORCE_INLINE_ void vc_static_ptrcall(void (*p_method)(P...), const void 
 		static void ptrcall(void *p_base, const void **p_args, void *r_ret, int p_argcount) { \
 			vc_static_ptrcall(m_method_ptr, p_args, r_ret); \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return vc_get_argument_count_static(m_method_ptr); \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return vc_get_argument_type_static(m_method_ptr, p_arg); \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return vc_get_return_type(m_method_ptr); \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return vc_has_return_type_static(m_method_ptr); \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return false; \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return true; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return false; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return GetTypeInfo<m_class>::VARIANT_TYPE; \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -520,31 +520,31 @@ static _FORCE_INLINE_ void vc_ptrcall(void (*p_method)(T *, P...), void *p_base,
 		static void ptrcall(void *p_base, const void **p_args, void *r_ret, int p_argcount) { \
 			vc_ptrcall(m_method_ptr, p_base, p_args, r_ret); \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return vc_get_argument_count(m_method_ptr); \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return vc_get_argument_type(m_method_ptr, p_arg); \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return vc_get_return_type(m_method_ptr); \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return vc_has_return_type_static(m_method_ptr); \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return m_const; \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return false; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return false; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return GetTypeInfo<m_class>::VARIANT_TYPE; \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -575,31 +575,31 @@ static _FORCE_INLINE_ void vc_ptrcall(void (*p_method)(T *, P...), void *p_base,
 				PtrToArg<m_return_type>::encode(ret, r_ret); \
 			} \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return 0; \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return Variant::NIL; \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return GetTypeInfo<m_return_type>::VARIANT_TYPE; \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return m_has_return; \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return true; \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return false; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return true; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return GetTypeInfo<m_class>::VARIANT_TYPE; \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -627,31 +627,31 @@ static _FORCE_INLINE_ void vc_ptrcall(void (*p_method)(T *, P...), void *p_base,
 			Callable::CallError ce; \
 			m_method_ptr(&base, vars_ptrs.ptr(), p_argcount, ret, ce); \
 		} \
-		static int get_argument_count() { \
+		static constexpr int get_argument_count() { \
 			return 1; \
 		} \
 		static Variant::Type get_argument_type(int p_arg) { \
 			return m_arg_type; \
 		} \
-		static Variant::Type get_return_type() { \
+		static constexpr Variant::Type get_return_type() { \
 			return Variant::NIL; \
 		} \
-		static bool has_return_type() { \
+		static constexpr bool has_return_type() { \
 			return false; \
 		} \
-		static bool is_const() { \
+		static constexpr bool is_const() { \
 			return true; \
 		} \
-		static bool is_static() { \
+		static constexpr bool is_static() { \
 			return false; \
 		} \
-		static bool is_vararg() { \
+		static constexpr bool is_vararg() { \
 			return true; \
 		} \
-		static Variant::Type get_base_type() { \
+		static constexpr Variant::Type get_base_type() { \
 			return GetTypeInfo<m_class>::VARIANT_TYPE; \
 		} \
-		static StringName get_name() { \
+		static constexpr const char *get_name() { \
 			return #m_exposed_name; \
 		} \
 	};
@@ -1331,13 +1331,12 @@ typedef AHashMap<StringName, LocalVector<VariantBuiltInMethodInfo>> BuiltinCompa
 static BuiltinCompatMethodMap *builtin_compat_method_info;
 #endif
 
+#if !defined(COMPACT_BINDINGS) || !defined(DISABLE_DEPRECATED)
 template <typename T>
 static void _populate_variant_builtin_method_info(VariantBuiltInMethodInfo &r_imi, const Vector<String> &p_argnames, const Vector<Variant> &p_def_args) {
 	r_imi.call = T::call;
 	r_imi.validated_call = T::validated_call;
-#ifndef COMPACT_BINDINGS
 	r_imi.ptrcall = T::ptrcall;
-#endif
 
 	r_imi.default_arguments = p_def_args;
 	r_imi.argument_names = p_argnames;
@@ -1350,7 +1349,126 @@ static void _populate_variant_builtin_method_info(VariantBuiltInMethodInfo &r_im
 	r_imi.argument_count = T::get_argument_count();
 	r_imi.get_argument_type = T::get_argument_type;
 }
+#endif
 
+#ifdef COMPACT_BINDINGS
+// All that differs between methods, so that registering them needs no code of their own.
+struct VariantBuiltInMethodData {
+	const char *name;
+	void (*call)(Variant *p_base, const Variant **p_args, int p_argcount, Variant &r_ret, const Vector<Variant> &p_defvals, Callable::CallError &r_error);
+	Variant::ValidatedBuiltInMethod validated_call;
+	Variant::Type (*get_argument_type)(int p_arg);
+	uint8_t base_type;
+	uint8_t return_type;
+	uint8_t argument_count;
+	bool is_const : 1;
+	bool is_static : 1;
+	bool is_vararg : 1;
+	bool has_return_type : 1;
+};
+
+template <typename T>
+static constexpr VariantBuiltInMethodData get_builtin_method_data() {
+	VariantBuiltInMethodData data = {};
+	data.name = T::get_name();
+	if constexpr (T::is_vararg()) {
+		data.call = T::call;
+	}
+	data.validated_call = T::validated_call;
+	data.get_argument_type = T::get_argument_type;
+	data.base_type = T::get_base_type();
+	data.return_type = T::get_return_type();
+	data.argument_count = T::get_argument_count();
+	data.is_const = T::is_const();
+	data.is_static = T::is_static();
+	data.is_vararg = T::is_vararg();
+	data.has_return_type = T::has_return_type();
+	return data;
+}
+
+static _NO_INLINE_ void register_builtin_method_data(const VariantBuiltInMethodData &p_data, const Vector<String> &p_argnames, const Vector<Variant> &p_def_args) {
+	VariantBuiltInMethodInfo imi;
+	imi.call = p_data.call;
+	imi.validated_call = p_data.validated_call;
+	imi.default_arguments = p_def_args;
+	imi.argument_names = p_argnames;
+	imi.is_const = p_data.is_const;
+	imi.is_static = p_data.is_static;
+	imi.is_vararg = p_data.is_vararg;
+	imi.has_return_type = p_data.has_return_type;
+	imi.return_type = Variant::Type(p_data.return_type);
+	imi.argument_count = p_data.argument_count;
+	imi.get_argument_type = p_data.get_argument_type;
+
+	const StringName name = p_data.name;
+	builtin_method_info[p_data.base_type].insert(name, imi);
+	builtin_method_names[p_data.base_type].push_back(name);
+}
+
+template <typename T>
+static _FORCE_INLINE_ void register_builtin_method(const Vector<String> &p_argnames, const Vector<Variant> &p_def_args) {
+	static constexpr VariantBuiltInMethodData data = get_builtin_method_data<T>();
+	register_builtin_method_data(data, p_argnames, p_def_args);
+}
+
+// Checks and converts the arguments, then uses the validated call. This replaces a function for each method.
+static void call_builtin_method(const VariantBuiltInMethodInfo *p_info, Variant *p_base, const Variant **p_args, int p_argcount, Variant &r_ret, Callable::CallError &r_error) {
+	if (p_info->is_vararg) {
+		p_info->call(p_base, p_args, p_argcount, r_ret, p_info->default_arguments, r_error);
+		return;
+	}
+
+	const int argument_count = p_info->argument_count;
+	const int default_count = p_info->default_arguments.size();
+	if (p_argcount > argument_count) {
+#ifdef DEBUG_ENABLED
+		r_error.error = Callable::CallError::CALL_ERROR_TOO_MANY_ARGUMENTS;
+		r_error.expected = argument_count;
+		return;
+#else
+		p_argcount = argument_count;
+#endif
+	}
+	if (argument_count - p_argcount > default_count) {
+		r_error.error = Callable::CallError::CALL_ERROR_TOO_FEW_ARGUMENTS;
+		r_error.expected = argument_count - default_count;
+		return;
+	}
+
+	constexpr int MAX_ARGUMENTS = 12;
+	DEV_ASSERT(argument_count <= MAX_ARGUMENTS);
+	Variant converted[MAX_ARGUMENTS];
+	const Variant *args[MAX_ARGUMENTS];
+	for (int i = 0; i < argument_count; i++) {
+		const Variant *arg = i < p_argcount ? p_args[i] : &p_info->default_arguments[i - (argument_count - default_count)];
+		const Variant::Type to = p_info->get_argument_type(i);
+		if (to != Variant::NIL && arg->get_type() != to) {
+#ifdef DEBUG_ENABLED
+			if (!Variant::can_convert_strict(arg->get_type(), to)) {
+				r_error.error = Callable::CallError::CALL_ERROR_INVALID_ARGUMENT;
+				r_error.argument = i;
+				r_error.expected = to;
+				return;
+			}
+#endif
+			Callable::CallError error;
+			Variant::construct(to, converted[i], &arg, 1, error);
+			if (error.error != Callable::CallError::CALL_OK) {
+				Variant::construct(to, converted[i], nullptr, 0, error);
+			}
+			arg = &converted[i];
+		}
+		args[i] = arg;
+	}
+
+	Variant ret;
+	if (p_info->has_return_type) {
+		VariantInternal::initialize(&ret, p_info->return_type);
+	}
+	p_info->validated_call(p_base, args, argument_count, &ret);
+	r_ret = std::move(ret);
+}
+#else
 template <typename T>
 static void register_builtin_method(const Vector<String> &p_argnames, const Vector<Variant> &p_def_args) {
 	StringName name = T::get_name();
@@ -1367,6 +1485,11 @@ static void register_builtin_method(const Vector<String> &p_argnames, const Vect
 	builtin_method_info[T::get_base_type()].insert(name, imi);
 	builtin_method_names[T::get_base_type()].push_back(name);
 }
+
+static _FORCE_INLINE_ void call_builtin_method(const VariantBuiltInMethodInfo *p_info, Variant *p_base, const Variant **p_args, int p_argcount, Variant &r_ret, Callable::CallError &r_error) {
+	p_info->call(p_base, p_args, p_argcount, r_ret, p_info->default_arguments, r_error);
+}
+#endif // COMPACT_BINDINGS
 
 #ifndef DISABLE_DEPRECATED
 template <typename T>
@@ -1416,7 +1539,7 @@ void Variant::callp(const StringName &p_method, const Variant **p_args, int p_ar
 			return;
 		}
 
-		imf->call(this, p_args, p_argcount, r_ret, imf->default_arguments, r_error);
+		call_builtin_method(imf, this, p_args, p_argcount, r_ret, r_error);
 	}
 }
 
@@ -1453,7 +1576,7 @@ void Variant::call_const(const StringName &p_method, const Variant **p_args, int
 			return;
 		}
 
-		imf->call(this, p_args, p_argcount, r_ret, imf->default_arguments, r_error);
+		call_builtin_method(imf, this, p_args, p_argcount, r_ret, r_error);
 	}
 }
 
@@ -1472,7 +1595,7 @@ void Variant::call_static(Variant::Type p_type, const StringName &p_method, cons
 		return;
 	}
 
-	imf->call(nullptr, p_args, p_argcount, r_ret, imf->default_arguments, r_error);
+	call_builtin_method(imf, nullptr, p_args, p_argcount, r_ret, r_error);
 }
 
 bool Variant::has_method(const StringName &p_method) const {
@@ -1557,7 +1680,7 @@ String Variant::get_builtin_method_argument_name(Variant::Type p_type, const Str
 	ERR_FAIL_NULL_V(method, String());
 #ifdef DEBUG_ENABLED
 	ERR_FAIL_INDEX_V(p_argument, method->argument_count, String());
-	return method->argument_names[p_argument];
+	return p_argument < method->argument_names.size() ? method->argument_names[p_argument] : "arg" + itos(p_argument + 1);
 #else
 	return "arg" + itos(p_argument + 1);
 #endif // DEBUG_ENABLED
