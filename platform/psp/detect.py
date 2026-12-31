@@ -31,8 +31,8 @@ def get_opts():
 
     return [
         ("psp_title", "Default title shown in the XMB (PARAM.SFO)", "Godot Engine"),
-        ("psp_stack_size", "Main thread stack size (in KiB)", "512"),
-        ("psp_kernel_reserve", "Memory left outside the heap for thread stacks and kernel objects (in KiB)", "1024"),
+        ("psp_stack_size", "Main thread stack size (in KiB)", "256"),
+        ("psp_kernel_reserve", "Memory left outside the heap for thread stacks and kernel objects (in KiB)", "128"),
         BoolVariable("psp_map", "Write a linker map next to the binary (for size analysis)", False),
     ]
 
@@ -51,6 +51,7 @@ def get_flags():
         "arch": "mips32",
         "build_profile": "platform/psp/psp.gdbuild",
         "target": "template_release",
+        "lto": "auto",
         "supported": [],
         "optimize": "size_extra",
         "threads": False,
@@ -112,7 +113,8 @@ def configure(env: "SConsEnvironment"):
     env["PROGSUFFIX"] = ".elf"
 
     if env["lto"] == "auto":
-        env["lto"] = "none"
+        # Saves 0.8 MiB of memory, but every build links for more than a minute.
+        env["lto"] = "full" if env["target"] == "template_release" else "none"
     if env["lto"] != "none":
         env.Append(CCFLAGS=["-flto"])
         env.Append(LINKFLAGS=["-flto=auto"])
@@ -181,7 +183,8 @@ def configure(env: "SConsEnvironment"):
             "pspdebug",
             "pspgu",
             "pspge",
-            "pspvramalloc", "pspvram",
+            "pspvramalloc",
+            "pspvram",
             "pspdisplay",
             "pspctrl",
             "pspaudio",

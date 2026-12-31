@@ -24,7 +24,7 @@ def make_prx(target, source, env):
 def make_eboot(target, source, env):
     dst = str(target[0])
     sfo = dst + ".sfo"
-    # MEMSIZE=1 gives the program the whole user partition of a PSP-2000 or later.
+    # MEMSIZE=1 gives the program the whole user partition of a PSP-2000 or later. A PSP-1000 ignores it.
     subprocess.check_call([_tool(env, "mksfoex"), "-d", "MEMSIZE=1", env["psp_title"], sfo])
     try:
         subprocess.check_call(

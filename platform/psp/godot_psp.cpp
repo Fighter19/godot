@@ -47,7 +47,7 @@ PSP_MODULE_INFO("Godot", PSP_MODULE_USER, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER | PSP_THREAD_ATTR_VFPU);
 PSP_MAIN_THREAD_STACK_SIZE_KB(PSP_MAIN_STACK_KB);
 // Everything but this much goes to malloc. Thread stacks and module data come from the rest.
-PSP_HEAP_SIZE_KB(-PSP_KERNEL_RESERVE_KB);
+PSP_HEAP_THRESHOLD_SIZE_KB(PSP_KERNEL_RESERVE_KB); // A negative PSP_HEAP_SIZE_KB is ignored.
 
 static int exit_callback(int, int, void *) {
 	DisplayServerPSP::request_close();

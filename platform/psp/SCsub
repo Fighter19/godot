@@ -11,8 +11,6 @@ psp_files = [
     "display_server_psp.cpp",
     "file_access_psp.cpp",
     "godot_psp.cpp",
-    "libc_psp.cpp",
-    "softfp_psp.cpp",
     "os_psp.cpp",
     "rasterizer_psp.cpp",
     "rasterizer_canvas_psp.cpp",
@@ -27,6 +25,12 @@ env_psp.Append(
         ("PSP_KERNEL_RESERVE_KB", env["psp_kernel_reserve"]),
     ]
 )
+
+# These replace functions of the compiler's runtime. Link time optimization adds calls to them
+# when it is too late to bring their code back, so they are always compiled to machine code.
+env_runtime = env_psp.Clone()
+env_runtime.Append(CCFLAGS=["-fno-lto"])
+psp_files += [env_runtime.Object(f) for f in ["libc_psp.cpp", "softfp_psp.cpp"]]
 
 # -s would drop the relocations a PRX needs; psp-prxgen leaves debug info out by itself.
 env_psp["LINKFLAGS"] = [f for f in env_psp["LINKFLAGS"] if f != "-s"]

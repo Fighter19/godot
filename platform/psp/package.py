@@ -66,7 +66,7 @@ def make_sfo(title: str) -> bytes:
         "CATEGORY": text("MG", 4),
         "DISC_ID": text("UCJS10041", 16),
         "DISC_VERSION": text("1.00", 8),
-        "MEMSIZE": number(1),  # All 52 MiB of a PSP-2000 or later. Godot does not fit in 24 MiB.
+        "MEMSIZE": number(1),  # All 52 MiB of a PSP-2000 or later. A PSP-1000 ignores it.
         "PARENTAL_LEVEL": number(1),
         "PSP_SYSTEM_VER": text("1.00", 8),
         "REGION": number(0x8000),
