@@ -634,7 +634,6 @@ func _build_area(name: String) -> bool:
 	var area: Dictionary = call("_describe_" + name)
 	_root.title = area.title
 	_root.music = load("res://sounds/%s" % area.music)
-	_root.music.loop = true
 	_root.pad = area.pad
 	_root.pad.y = area.height.call(area.pad.x, area.pad.z)
 	_root.spawn = area.spawn

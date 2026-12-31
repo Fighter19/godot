@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/meadow.ogg-161beb49f1cabc54ff413acf58b06f41.o
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

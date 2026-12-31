@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/park.ogg-ab454b40c57153c4644034d463534724.ogg
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0
