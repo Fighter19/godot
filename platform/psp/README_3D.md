@@ -1,0 +1,139 @@
+# 3D games on the PSP
+
+The PSP's Graphics Engine (GE) draws 3D well, but it has a fixed set of features instead of shaders.
+This part of the port maps Godot's 3D nodes to them. It is a separate template, so that 2D games keep
+their memory. [`garden/`](garden/README.md) is a small game made with it.
+
+## Building
+
+```bash
+scons platform=psp target=template_release build_profile=platform/psp/psp_3d.gdbuild scu_build=yes
+```
+
+This writes `bin/godot.psp.template_release.mips32.nothreads.3d.EBOOT.PBP`. Package a project with it:
+
+```bash
+python3 platform/psp/package.py path/to/project path/to/godot_editor --3d
+```
+
+Set `rendering/renderer/rendering_method` to `gl_compatibility` in the project: it looks closest to what
+the PSP draws. Baking lightmaps needs an editor with Vulkan on a PC, a software driver such as Mesa's
+lavapipe is enough.
+
+## What works
+
+| Feature | Notes |
+| --- | --- |
+| `MeshInstance3D`, `MultiMeshInstance3D` | Triangles, lines and points. `material_override`, surface overrides, `next_pass`, transparency |
+| `StandardMaterial3D` | Albedo colour and texture, vertex colours, UV1 offset and scale, unshaded, emission colour, cull modes, blend modes, alpha scissor, billboards, nearest or linear filter, no depth test, render priority |
+| Lights | Directional and omni, four per object, computed per vertex. Spot lights shine in all directions |
+| `LightmapGI` | One lightmap per scene, in sRGB with values up to 2, and light probes for things that move |
+| `WorldEnvironment` | Background colour, ambient colour, linear depth fog |
+| `Sprite3D`, `Label3D`, `CPUParticles3D`, `ImmediateMesh` | Checked side by side with a PC |
+| `Camera3D` | Perspective, orthogonal and frustum, cull masks. Objects out of view are skipped |
+| `SubViewport` | Up to 272 pixels high |
+
+## What does not, and what to do instead
+
+- **Shaders** of your own, normal maps, reflections, roughness, screen effects: bake them into textures or
+  vertex colours. Only the render modes and some properties of materials reach the GE.
+- **Skeletons and blend shapes:** build characters from rigid parts and rotate those. The pets of the garden
+  do it in a script, `AnimationPlayer` works too.
+- **Realtime shadows:** lightmaps for the level, a dark quad below characters.
+- **Sky resources:** a dome mesh with an unshaded material and fog disabled.
+- **3D physics and navigation** are not compiled in, they are too slow for this CPU. The garden stores
+  heights in a grid, and circles to walk around.
+- **`GPUParticles3D`, decals and reflection probes** are left out. `CPUParticles3D`, `Sprite3D` and `Label3D` work, but
+  each is an object of its own. A MultiMesh of billboards is faster for many small things, see [`fx.gd`](garden/scripts/fx.gd).
+- **Mipmaps** are not used, so detailed textures flicker far away. Fog and soft textures hide it.
+- **Large triangles near the camera vanish** when one of their corners gets too far outside of the
+  screen: the GE does not clip them at the sides. Split floors and walls into pieces of one or two meters.
+- **Reading a mesh back** (`surface_get_arrays()`) returns nothing on the console for surfaces with more
+  than 64 vertices. They only stay in memory in the GE's format. Use `ArrayMesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE`
+  for meshes you want to read or change.
+- **Light adds up in sRGB**, not in linear space. Several bright lights on one object look different from a PC.
+- **Emission** of materials with a lightmap is ignored. Make glowing parts unshaded.
+
+## Lightmaps
+
+They cost a second pass over the mesh and no lighting calculation, and are the best way to a good look here.
+
+1. Give static meshes a second UV set: *Mesh > Unwrap UV2* in the editor, `ArrayMesh.lightmap_unwrap()` in a tool
+   script, or the import option *Light Baking: Static Lightmaps*. Choose large texels, 0.2 to 0.5 m.
+2. Add a `LightmapGI`. **Turn `directional` off**, the GE can't use it. Set the lights to *Static*, or they are
+   added a second time in realtime.
+3. For objects that move, choose *Generate Probes* and set their `gi_mode` to *Dynamic*. They get an ambient and
+   one directional light from the nearest probes.
+4. Bake. In a tool script, this branch adds `LightmapGI.bake(from_node, image_data_path)`, see
+   [`builder.gd`](garden/addons/garden_builder/builder.gd). It only works while the editor runs, because the baked
+   image has to be imported.
+
+Layers of up to 256x256 texels use 32 bits, so gradients stay smooth, 256 KiB each. Larger ones, up to 512x512, use
+dithered 16 bits. In the files they are compressed (BC6H, 64 KiB for 256x256). Decoding those takes the PSP a
+while, so the renderer does four strips of 16 rows per frame, and the rest when something with that lightmap is drawn.
+
+**Texture imports:** disable *Detect 3D* for textures, or the editor imports them again with mipmaps and
+compression the first time a 3D material uses them. For games that load levels on a PSP-1000, set *Compress Mode* to
+*VRAM Compressed* for everything from 128x128 texels on. The GE reads that format directly. A PNG with up to 256
+colours looks a little better, but is unpacked to 32 bits first (64 KiB for 128x128) and shrunk to 16 KiB. This
+leaves gaps in memory that are just too small for the next picture.
+
+## The cache for unused assets
+
+Godot frees a resource when nothing uses it anymore, and going back to a level loads everything again. On this
+branch, `ResourceLoader` can hold on to textures, meshes, materials, scenes, sounds, fonts and lightmaps. They are
+freed when memory runs low, starting with the one that was not requested for the longest time. What is in use is never
+freed.
+
+| Project setting | Default | Meaning |
+| --- | --- | --- |
+| `memory/resource_cache/keep_unused_assets` | on for the PSP, otherwise off | Turns it on |
+| `memory/resource_cache/min_free_memory_kb` | 3072 | Below this, unused assets are freed |
+| `memory/resource_cache/max_assets` | 4096 | More than this are not kept |
+
+- It works in 2D games and in the 2D template too.
+- Before a large allocation fails, more assets are freed and it is tried again. This covers textures, vertex buffers, arrays
+  and the decoders (WebP, zstd, FreeType), by wrapping `malloc()`, see `libc_psp.cpp`.
+- `ResourceLoader.get_kept_assets_info()` returns `count`, `hits` and `evictions`.
+  `free_unused_assets()` empties the cache, `set_keep_unused_assets(false)` turns it off.
+- **Changes stay.** A material that a script changed still has the change when it is loaded the next time. Call
+  `duplicate()` first where that matters.
+
+## Memory on a PSP-1000
+
+The garden starts with 4.5 MiB free there, and 37 MiB on later models. What it took to change levels for as long as you like:
+
+- **Free memory in pieces is the problem**, not the amount. Loads failed with 5 MiB free, as no gap had 64 KiB.
+- Use compressed textures, see above, and keep single meshes below 100 KiB.
+- **Hold on to what can be needed at any time**, such as the pets here. What is loaded in the middle of play may find no gap.
+- When little is free, let go of the old level before loading the next one, and call `free_unused_assets()`: many small
+  gaps become large ones. `travel()` in [`main.gd`](garden/scripts/main.gd) does it when less than 4 MiB are free.
+- `load()` can return `null`. Check it.
+
+## Loading without a loading screen
+
+There are no threads, so `load()` blocks. [`loader.gd`](garden/scripts/loader.gd) looks up what a scene depends on with
+`ResourceLoader.get_dependencies()` and loads one file per frame. Whatever is in the cache takes no time. The garden shows its
+teleporter meanwhile, and the longest it stands still is the largest single file.
+
+## Testing status
+
+All of this was tested in PPSSPP only, not on a console:
+
+- The garden played by a script through all areas, with the memory of a PSP-1000 and of later models, 15 trips each.
+- The four baked areas and a page of 3D features, compared with pictures from a PC.
+
+On a console, expect lower frame rates than in the emulator, which does not imitate the speed of the GE and of memory.
+
+## How it works
+
+- `scene_renderer_psp.cpp` is the renderer: culling, sorting, lights, state. `light_storage_psp.cpp` holds lights and
+  lightmaps. Meshes are in `rasterizer_psp.cpp`.
+- `StandardMaterial3D` normally generates a shader. On the PSP it only writes a few words into the code (`material.cpp`),
+  which the renderer looks for.
+- **Vertices** are converted when they are drawn first: UV, normal in 8 bits, position. Lightmapped surfaces have a second buffer
+  with UV2 and position.
+- **Lightmap pass:** the same triangles again, with the depth test at *equal* and the blending `2 * source * destination`. This
+  is where the maximum of 2 comes from. It matches exactly as both passes use the same positions and matrices.
+- **The depth buffer** takes 272 KiB of video memory, from the first 3D frame on. It has 16 bits: keep the camera's near
+  plane at 0.2 or more.

@@ -457,6 +457,13 @@ TextureStoragePSP::Texture *TextureStoragePSP::get_texture(RID p_rid) const {
 	for (int i = 0; i < 4 && texture && texture->proxy_to.is_valid(); i++) {
 		texture = textures.get_or_null(texture->proxy_to);
 	}
+	if (texture && texture->render_target.is_valid()) {
+		// Viewports only update while something shows their texture.
+		RenderTarget *rt = render_targets.get_or_null(texture->render_target);
+		if (rt) {
+			rt->used = true;
+		}
+	}
 	return texture;
 }
 
@@ -484,25 +491,44 @@ void TextureStoragePSP::canvas_texture_set_texture_repeat(RID p_item, RSE::Canva
 // Lightmaps are HDR and linear. The GE multiplies what is already on screen by twice this
 // texture, and works on sRGB values, so half of the sRGB value is stored: light of up to 4.6
 // times white. The product of two sRGB values is close to the sRGB value of the product.
-void TextureStoragePSP::_upload_lightmap(Texture *p_texture, const Ref<Image> &p_image) {
+// Lightmaps come as half floats, and usually as BC6H. Decoding one takes the PSP long enough to
+// notice, so it happens in strips: one per frame, or all at once when something gets drawn.
+void TextureStoragePSP::_queue_lightmap(RID p_rid, Texture *p_texture, const Ref<Image> &p_image) {
 	Ref<Image> image = p_image;
-	if (image->is_compressed()) {
+	if (image->get_width() > MAX_TEXTURE_SIZE || image->get_height() > MAX_TEXTURE_SIZE) {
 		image = image->duplicate();
-		ERR_FAIL_COND_MSG(image->decompress() != OK, vformat("Can't read a lightmap in the %s format.", Image::get_format_name(p_image->get_format())));
-	}
-	if (image->get_format() != Image::FORMAT_RGBH && image->get_format() != Image::FORMAT_RGBAH) {
-		if (image == p_image) {
-			image = image->duplicate();
+		ERR_FAIL_COND(image->is_compressed() && image->decompress() != OK);
+		while (image->get_width() > MAX_TEXTURE_SIZE || image->get_height() > MAX_TEXTURE_SIZE) {
+			image->shrink_x2();
 		}
-		image->convert(Image::FORMAT_RGBH);
-	}
-	while (image->get_width() > MAX_TEXTURE_SIZE || image->get_height() > MAX_TEXTURE_SIZE) {
-		if (image == p_image) {
-			image = image->duplicate();
-		}
-		image->shrink_x2();
 	}
 
+	const int w = image->get_width();
+	const int h = image->get_height();
+	GuTexture &gu = p_texture->gu;
+	gu = GuTexture();
+	gu.log2_w = MAX(log2_ceil(w), 3);
+	gu.log2_h = MAX(log2_ceil(h), 3);
+	const int pot_w = 1 << gu.log2_w;
+	const int rows = (MIN(h + EDGE, 1 << gu.log2_h) + 7) & ~7;
+	const bool high_quality = pot_w * rows <= 256 * 256;
+	if (!_alloc_data(p_texture, pot_w * (high_quality ? 4 : 2) * rows, 0)) {
+		return;
+	}
+	gu.psm = high_quality ? GU_PSM_8888 : GU_PSM_5650;
+	gu.stride = pot_w;
+	gu.content_w = w;
+	gu.content_h = h;
+	gu.swizzled = true;
+
+	PendingLightmap pending;
+	pending.texture = p_rid;
+	pending.layer = p_texture->layers.size();
+	pending.image = image;
+	pending_lightmaps.push_back(pending);
+}
+
+bool TextureStoragePSP::_decode_lightmap_strip(PendingLightmap &p_pending) {
 	static uint8_t *lut = nullptr; // Indexed by the exponent and 6 bits of the mantissa.
 	static constexpr int LUT_SIZE = 0x7C00 >> 4;
 	if (!lut) {
@@ -514,32 +540,52 @@ void TextureStoragePSP::_upload_lightmap(Texture *p_texture, const Ref<Image> &p
 		}
 	}
 
+	Ref<Image> image = p_pending.image;
 	const int w = image->get_width();
 	const int h = image->get_height();
-	const int channels = image->get_format() == Image::FORMAT_RGBAH ? 4 : 3;
-	GuTexture &gu = p_texture->gu;
-	gu = GuTexture();
-	gu.log2_w = MAX(log2_ceil(w), 3);
-	gu.log2_h = MAX(log2_ceil(h), 3);
-	const int pot_w = 1 << gu.log2_w;
-	const int rows = (MIN(h + EDGE, 1 << gu.log2_h) + 7) & ~7;
-	const bool high_quality = pot_w * rows <= 256 * 256;
-	const int pixel_size = high_quality ? 4 : 2;
-	const int row_bytes = pot_w * pixel_size;
-	if (!_alloc_data(p_texture, row_bytes * rows, 0)) {
-		return;
+	const int first = p_pending.row;
+	int strip_offset = first; // Of the strip in the decoded image.
+	int count = MIN(LIGHTMAP_STRIP, h - first);
+	if (image->is_compressed()) {
+		const Image::Format format = image->get_format();
+		if (format == Image::FORMAT_BPTC_RGBF || format == Image::FORMAT_BPTC_RGBFU) {
+			const int block_row = ((w + 3) / 4) * 16;
+			const int strip_height = (count + 3) & ~3;
+			Vector<uint8_t> blocks;
+			blocks.resize(block_row * (strip_height / 4));
+			memcpy(blocks.ptrw(), image->ptr() + first / 4 * block_row, blocks.size());
+			image = Image::create_from_data(w, strip_height, false, format, blocks);
+			strip_offset = 0;
+		} else {
+			image = image->duplicate();
+			strip_offset = 0;
+			count = h;
+		}
+		ERR_FAIL_COND_V_MSG(image->decompress() != OK || image->is_compressed(), true, vformat("Can't read a lightmap in the %s format.", Image::get_format_name(format)));
 	}
-	gu.psm = high_quality ? GU_PSM_8888 : GU_PSM_5650;
-	gu.stride = pot_w;
-	gu.content_w = w;
-	gu.content_h = h;
-	gu.swizzled = true;
+	if (image->get_format() != Image::FORMAT_RGBH && image->get_format() != Image::FORMAT_RGBAH) {
+		if (image == p_pending.image) {
+			image = image->duplicate();
+		}
+		image->convert(Image::FORMAT_RGBH);
+		if (strip_offset == first && count < h) {
+			p_pending.image = image; // Once is enough.
+		}
+	}
+
+	const GuTexture &gu = textures.get_or_null(p_pending.texture)->layers[p_pending.layer];
+	const int channels = image->get_format() == Image::FORMAT_RGBAH ? 4 : 3;
+	const bool high_quality = gu.psm == GU_PSM_8888;
+	const int pot_w = 1 << gu.log2_w;
+	const int row_bytes = pot_w * (high_quality ? 4 : 2);
+	const bool last = first + count >= h;
+	const int end = last ? (MIN(h + EDGE, 1 << gu.log2_h) + 7) & ~7 : first + count;
 
 	static const uint8_t dither[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
-	const uint16_t *src = (const uint16_t *)image->ptr();
+	const uint16_t *src = (const uint16_t *)image->ptr() + strip_offset * w * channels;
 	alignas(16) uint8_t line[MAX_TEXTURE_SIZE * 4];
-	for (int y = 0; y < rows; y++) {
-		const uint16_t *row = src + MIN(y, h - 1) * w * channels;
+	for (int y = first; y < end; y++) {
+		const uint16_t *row = src + (MIN(y, h - 1) - first) * w * channels;
 		for (int x = 0; x < pot_w; x++) {
 			const uint16_t *pixel = row + MIN(x, w - 1) * channels;
 			uint32_t c[3];
@@ -561,7 +607,31 @@ void TextureStoragePSP::_upload_lightmap(Texture *p_texture, const Ref<Image> &p
 			dst += 128;
 		}
 	}
-	GuContext::get_singleton()->write_back(gu.data, gu.data_size);
+	p_pending.row = first + count;
+	if (last) {
+		GuContext::get_singleton()->write_back(gu.data, gu.data_size);
+	}
+	return last;
+}
+
+void TextureStoragePSP::decode_lightmaps() {
+	for (int i = 0; i < LIGHTMAP_STRIPS_PER_FRAME && !pending_lightmaps.is_empty(); i++) {
+		if (_decode_lightmap_strip(pending_lightmaps[0])) {
+			pending_lightmaps.remove_at(0);
+		}
+	}
+}
+
+void TextureStoragePSP::finish_lightmap(RID p_texture) {
+	for (uint32_t i = 0; i < pending_lightmaps.size();) {
+		if (pending_lightmaps[i].texture != p_texture) {
+			i++;
+			continue;
+		}
+		while (!_decode_lightmap_strip(pending_lightmaps[i])) {
+		}
+		pending_lightmaps.remove_at(i);
+	}
 }
 
 void TextureStoragePSP::texture_2d_layered_initialize(RID p_texture, const Vector<Ref<Image>> &p_layers, RSE::TextureLayeredType p_layered_type) {
@@ -573,7 +643,7 @@ void TextureStoragePSP::texture_2d_layered_initialize(RID p_texture, const Vecto
 		texture->height = image->get_height();
 		texture->format = image->get_format();
 		if ((image->get_format() >= Image::FORMAT_RF && image->get_format() <= Image::FORMAT_RGBE9995) || image->get_format() == Image::FORMAT_BPTC_RGBF || image->get_format() == Image::FORMAT_BPTC_RGBFU) {
-			_upload_lightmap(texture, image);
+			_queue_lightmap(p_texture, texture, image);
 		} else {
 			_upload(texture, image);
 		}
@@ -593,6 +663,11 @@ void TextureStoragePSP::texture_free(RID p_rid) {
 	}
 	_free_data(texture);
 #ifndef _3D_DISABLED
+	for (int i = (int)pending_lightmaps.size() - 1; i >= 0; i--) {
+		if (pending_lightmaps[i].texture == p_rid) {
+			pending_lightmaps.remove_at(i);
+		}
+	}
 	for (GuTexture &layer : texture->layers) {
 		texture->gu = layer;
 		_free_data(texture);

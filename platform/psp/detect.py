@@ -111,6 +111,8 @@ def configure(env: "SConsEnvironment"):
     env["STRIP"] = os.path.join(bin_path, "psp-strip")
 
     env["PROGSUFFIX"] = ".elf"
+    if not env["disable_3d"] and not env.extra_suffix:
+        env.extra_suffix = ".3d"  # Lives next to the smaller template for 2D games.
 
     if env["lto"] == "auto":
         # Saves 0.8 MiB of memory, but every build links for more than a minute.
@@ -172,6 +174,7 @@ def configure(env: "SConsEnvironment"):
             f"{sdk_lib}/prxexports.o",
             "-Wl,-zmax-page-size=128",
             "-Wl,--gc-sections",
+            "-Wl,--wrap=malloc,--wrap=calloc",
             f"-L{sdk_lib}",
         ]
     )

@@ -289,5 +289,9 @@
 		"VoxelGIData",
 		"X509Certificate",
 		"XMLParser"
-	]
+	],
+	"disabled_build_options": {
+		"disable_3d": false,
+		"module_bcdec_enabled": true
+	}
 }

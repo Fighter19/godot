@@ -557,7 +557,15 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 	Color ambient_color = ambient_srgb * tint;
 	ambient_color.a = tint.a;
 	sceGuColorMaterial(has_colors ? (GU_AMBIENT | GU_DIFFUSE) : 0);
-	const Color emission = s->emission ? m->emission * m->emission_energy : Color(0, 0, 0, 1);
+	Color emission(0, 0, 0, 1);
+	if (s->emission) {
+		// Like the lights: what it adds to a typical amount of light.
+		Color lit = total;
+		for (int i = 0; i < count; i++) {
+			lit += values[i].color * 0.5f;
+		}
+		emission = to_srgb(lit + to_linear(m->emission, m->emission_energy)) - to_srgb(lit);
+	}
 	sceGuModelColor(GuContext::pack_color(emission), base, base, 0);
 	sceGuAmbientColor(base);
 	sceGuAmbient(GuContext::pack_color(ambient_color));
@@ -646,6 +654,9 @@ void SceneRendererPSP::_draw_lightmaps() {
 			const Instance *lightmap = instances.get_or_null(instance->lightmap);
 			const LightStoragePSP::LightmapData *data = lightmap ? LightStoragePSP::get_singleton()->get_lightmap(lightmap->base) : nullptr;
 			if (data) {
+				if (TextureStoragePSP::get_singleton()->has_pending_lightmaps()) {
+					TextureStoragePSP::get_singleton()->finish_lightmap(data->texture);
+				}
 				texture = TextureStoragePSP::get_singleton()->get_texture(data->texture);
 			}
 		}
@@ -708,7 +719,6 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 		return;
 	}
 	gu = GuContext::get_singleton();
-	rt->used = true;
 
 	// Environment.
 	RID env = camera->environment.is_valid() ? camera->environment : (scenario->environment.is_valid() ? scenario->environment : scenario->fallback_environment);

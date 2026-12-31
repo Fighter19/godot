@@ -116,12 +116,14 @@ def png(path, size) -> bytes:
     return data
 
 
-def find_template() -> Path:
+def find_template(three_d: bool) -> Path:
     bin_dir = Path(__file__).resolve().parents[2] / "bin"
     # Release first, then the shortest name: the one without an extra_suffix.
-    found = sorted(bin_dir.glob("godot.psp.template_*.EBOOT.PBP"), key=lambda p: ("release" not in p.name, len(p.name)))
+    found = [p for p in bin_dir.glob("godot.psp.template_*.EBOOT.PBP") if (".3d." in p.name) == three_d]
+    found.sort(key=lambda p: ("release" not in p.name, len(p.name)))
     if not found:
-        sys.exit(f"No PSP template in {bin_dir}, build one or pass --template")
+        kind = "3D" if three_d else "2D"
+        sys.exit(f"No PSP template for {kind} games in {bin_dir}, build one or pass --template")
     return found[0]
 
 
@@ -131,6 +133,7 @@ def main() -> None:
     parser.add_argument("editor", type=Path, help="desktop Godot editor of the same version")
     parser.add_argument("-o", "--output", type=Path, help="folder to create")
     parser.add_argument("--template", type=Path, help="EBOOT.PBP made by scons (default: the one in bin/)")
+    parser.add_argument("--3d", dest="three_d", action="store_true", help="use the template for 3D games")
     parser.add_argument("--title", help="title in the XMB (default: the project's name)")
     parser.add_argument("--icon", help="144x80 PNG for the XMB")
     parser.add_argument("--background", help="480x272 PNG for the XMB")
@@ -146,7 +149,7 @@ def main() -> None:
         match = re.search(r'^config/name="(.*)"$', settings.read_text(encoding="utf-8"), re.MULTILINE)
         title = match.group(1) if match else project.name
 
-    template = args.template or find_template()
+    template = args.template or find_template(args.three_d)
     folder = re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_") or "godot_game"
     output = (args.output or project / "build" / "psp" / folder).resolve()
     output.mkdir(parents=True, exist_ok=True)

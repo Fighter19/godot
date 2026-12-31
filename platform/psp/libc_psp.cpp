@@ -36,6 +36,32 @@
 #include <cstddef>
 #include <cstdint>
 
+// malloc() and calloc() of all code outside of core/os/memory.cpp, by the linker's --wrap. Large
+// buffers of decoders often fail although enough memory is free, but in pieces.
+namespace Memory {
+extern bool (*low_memory_handler)();
+}
+extern "C" {
+void *__real_malloc(size_t p_bytes);
+void *__real_calloc(size_t p_count, size_t p_bytes);
+
+void *__wrap_malloc(size_t p_bytes) {
+	void *memory = __real_malloc(p_bytes);
+	while (!memory && p_bytes >= 1024 && Memory::low_memory_handler && Memory::low_memory_handler()) {
+		memory = __real_malloc(p_bytes);
+	}
+	return memory;
+}
+
+void *__wrap_calloc(size_t p_count, size_t p_bytes) {
+	void *memory = __real_calloc(p_count, p_bytes);
+	while (!memory && p_count * p_bytes >= 1024 && Memory::low_memory_handler && Memory::low_memory_handler()) {
+		memory = __real_calloc(p_count, p_bytes);
+	}
+	return memory;
+}
+}
+
 // 64-bit atomics. The CPU has none, and libatomic would lock a mutex. Only the main thread
 // runs engine code (threads=no), and the audio thread uses no 64-bit atomics, so these are
 // plain operations.

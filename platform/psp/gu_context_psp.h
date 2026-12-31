@@ -197,6 +197,7 @@ public:
 	void *allocate(uint32_t p_size);
 	// Frees memory (from memalign) once the GE can't be reading it any more.
 	void free_deferred(void *p_memory);
+	bool release_unused(); // Frees deferred memory now. Waits for the GE.
 	void write_back(const void *p_memory, uint32_t p_size);
 
 	uint32_t get_batches_drawn() const { return last_batches; }

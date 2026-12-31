@@ -232,8 +232,10 @@ int64_t Compression::decompress(uint8_t *p_dst, int64_t p_dst_max_size, const ui
 			return total;
 		} break;
 		case MODE_ZSTD: {
-			thread_local ZstdDecompressorContext decompressor_ctx;
+			static thread_local ZstdDecompressorContext decompressor_ctx; // Static, for platforms without thread_local.
 			decompressor_ctx.invalidate(zstd_long_distance_matching, zstd_window_log_size);
+
+			ERR_FAIL_NULL_V(decompressor_ctx.zstd_d_ctx, -1);
 
 			size_t ret = ZSTD_decompressDCtx(decompressor_ctx.zstd_d_ctx, p_dst, p_dst_max_size, p_src, p_src_size);
 			return (int64_t)ret;

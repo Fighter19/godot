@@ -117,3 +117,38 @@ func push_out(p: Vector3, radius: float) -> Vector3:
 			q = center + (away.normalized() if away != Vector2.ZERO else Vector2.RIGHT) * reach
 	q = q.limit_length(limit)
 	return Vector3(q.x, p.y, q.y)
+
+
+## Keeps a walker out of the water.
+func keep_dry(p: Vector3) -> Vector3:
+	for i in range(0, pools.size(), 6):
+		var radii := Vector2(pools[i + 2], pools[i + 3])
+		var d := Vector2(p.x - pools[i], p.z - pools[i + 1]) / radii
+		if d.length_squared() < 1.1:
+			d = d.normalized() * 1.05 * radii
+			return Vector3(pools[i] + d.x, p.y, pools[i + 1] + d.y)
+	return p
+
+
+## A place on the shore, near p if possible, where one can climb out.
+func shore_point(pool: int, p: Vector3) -> Vector3:
+	var center := pool_center(pool)
+	var radii := Vector2(pools[pool + 2], pools[pool + 3])
+	var start := Vector2((p.x - center.x) / radii.x, (p.z - center.z) / radii.y).angle()
+	for i in 9:
+		var a := start + (i + 1) / 2 * (0.4 if i % 2 else -0.4)
+		var q := center + Vector3(cos(a) * (radii.x + 0.7), 0, sin(a) * (radii.y + 0.7))
+		q.y = height_at(q)
+		if q.y < 0.5 and Vector2(q.x, q.z).length() < limit and push_out(q, 0.2).distance_to(q) < 0.05:
+			return q
+	return spawn
+
+
+func slide_length() -> float:
+	return (slide.size() - 1) * 0.42
+
+
+## The place on the slide after some meters, its points are evenly spaced.
+func slide_point(distance: float) -> Vector3:
+	var at := clampf(distance / 0.42, 0.0, slide.size() - 1.001)
+	return slide[int(at)].lerp(slide[int(at) + 1], at - int(at))

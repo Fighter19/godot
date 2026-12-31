@@ -39,6 +39,15 @@
 
 #include <cstdlib>
 
+#ifdef PSP_ENABLED
+// Failed malloc() calls of libraries free unused assets and try again, see libc_psp.cpp. The
+// engine's own must not: a container that is about to grow could change while they do.
+extern "C" void *__real_malloc(size_t p_bytes);
+extern "C" void *__real_calloc(size_t p_count, size_t p_bytes);
+#define malloc __real_malloc
+#define calloc __real_calloc
+#endif
+
 #ifdef DEBUG_ENABLED
 static SafeNumeric<uint64_t> _current_mem_usage;
 static SafeNumeric<uint64_t> _max_mem_usage;
@@ -77,6 +86,26 @@ void Memory::free_aligned_static(void *p_memory) {
 	GodotProfileFree(p);
 	free(p);
 }
+
+#ifdef PSP_ENABLED
+bool (*Memory::low_memory_handler)() = nullptr;
+
+void Memory::ensure_block(size_t p_bytes) {
+	if (p_bytes < 4096 || !low_memory_handler) {
+		return;
+	}
+	while (true) {
+		void *block = malloc(p_bytes + DATA_OFFSET);
+		if (block) {
+			free(block);
+			return;
+		}
+		if (!low_memory_handler()) {
+			return;
+		}
+	}
+}
+#endif
 
 template <bool p_ensure_zero>
 void *Memory::alloc_static(size_t p_bytes, bool p_pad_align) {

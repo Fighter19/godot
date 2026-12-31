@@ -7,6 +7,7 @@ var path: String
 var loaded := 0
 var reused := 0
 var slowest_msec := 0
+var failed := false
 
 var _pending: Array[String] = [] # A stack.
 var _expanded := {}
@@ -42,7 +43,14 @@ func step() -> PackedScene:
 		if ResourceLoader.has_cached(next) and not _pending.is_empty():
 			continue
 		var start := Time.get_ticks_msec()
-		_keep.append(ResourceLoader.load(next))
+		var resource := ResourceLoader.load(next)
+		if not resource:
+			failed = true
+			printerr("Can't load %s, %d KB free." % [next, OS.get_memory_info().available / 1024])
+			_pending.clear()
+			_keep.clear()
+			return null
+		_keep.append(resource)
 		slowest_msec = maxi(slowest_msec, Time.get_ticks_msec() - start)
 		loaded += 1
 		return _keep[-1] if _pending.is_empty() else null

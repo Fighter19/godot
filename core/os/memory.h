@@ -61,6 +61,13 @@ inline constexpr size_t SIZE_OFFSET = 0;
 inline constexpr size_t ELEMENT_OFFSET = get_aligned_address(SIZE_OFFSET + sizeof(uint64_t), alignof(uint64_t));
 inline constexpr size_t DATA_OFFSET = get_aligned_address(ELEMENT_OFFSET + sizeof(uint64_t), MAX_ALIGN);
 
+#ifdef PSP_ENABLED
+// Frees something that can be loaded again and returns true, or returns false.
+extern bool (*low_memory_handler)();
+// Makes room for a large buffer. Free memory may be plenty, but in pieces.
+void ensure_block(size_t p_bytes);
+#endif
+
 template <bool p_ensure_zero = false>
 void *alloc_static(size_t p_bytes, bool p_pad_align = false);
 _FORCE_INLINE_ static void *alloc_static_zeroed(size_t p_bytes, bool p_pad_align = false) {

@@ -42,6 +42,7 @@ enabled=PackedStringArray("res://addons/garden_builder/plugin.cfg")
 [memory]
 
 resource_cache/keep_unused_assets=true
+resource_cache/min_free_memory_kb=6144
 
 [rendering]
 

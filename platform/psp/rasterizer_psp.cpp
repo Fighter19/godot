@@ -658,6 +658,9 @@ void RasterizerPSP::finalize() {
 
 void RasterizerPSP::begin_frame(double p_frame_step) {
 	RasterizerDummy::begin_frame(p_frame_step);
+#ifndef _3D_DISABLED
+	TextureStoragePSP::get_singleton()->decode_lightmaps();
+#endif
 	gu.begin_frame();
 }
 

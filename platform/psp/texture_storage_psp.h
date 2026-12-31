@@ -89,7 +89,18 @@ private:
 	void _free_data(Texture *p_texture);
 	bool _alloc_data(Texture *p_texture, uint32_t p_bytes, uint32_t p_clut_entries);
 #ifndef _3D_DISABLED
-	void _upload_lightmap(Texture *p_texture, const Ref<Image> &p_image);
+	static constexpr int LIGHTMAP_STRIP = 16; // Rows, a multiple of 8. Small, so that decoding needs no large buffer.
+	static constexpr int LIGHTMAP_STRIPS_PER_FRAME = 4;
+	struct PendingLightmap {
+		RID texture;
+		int layer = 0;
+		int row = 0;
+		Ref<Image> image;
+	};
+	LocalVector<PendingLightmap> pending_lightmaps;
+
+	void _queue_lightmap(RID p_rid, Texture *p_texture, const Ref<Image> &p_image);
+	bool _decode_lightmap_strip(PendingLightmap &p_pending);
 #endif
 	void _upload(Texture *p_texture, const Ref<Image> &p_image);
 	void _upload_dxt(Texture *p_texture, const Ref<Image> &p_image, int p_level);
@@ -124,6 +135,9 @@ public:
 	virtual void texture_free(RID p_rid) override;
 	virtual void texture_2d_initialize(RID p_texture, const Ref<Image> &p_image) override;
 #ifndef _3D_DISABLED
+	void decode_lightmaps(); // Some of what is left, called in each frame.
+	void finish_lightmap(RID p_texture);
+	bool has_pending_lightmaps() const { return !pending_lightmaps.is_empty(); }
 	virtual void texture_2d_layered_initialize(RID p_texture, const Vector<Ref<Image>> &p_layers, RSE::TextureLayeredType p_layered_type) override;
 #else
 	virtual void texture_2d_layered_initialize(RID p_texture, const Vector<Ref<Image>> &p_layers, RSE::TextureLayeredType p_layered_type) override { textures.initialize_rid(p_texture); }

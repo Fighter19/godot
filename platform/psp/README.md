@@ -2,7 +2,8 @@
 
 This platform runs Godot 4 projects on the PSP as homebrew (custom firmware required). It is
 a 2D port: the renderer draws canvas items with the PSP's Graphics Engine (GE) and everything
-3D is compiled out.
+3D is compiled out of the default template. [3D games on the PSP](README_3D.md) describes the one with a 3D
+renderer, lightmaps and a cache for assets, and [`garden/`](garden/README.md) is a small game made with it.
 
 - [What works](#what-works)
 - [Building the template](#building-the-template)
@@ -280,7 +281,7 @@ Release template, measured in PPSSPP. "24 MiB" is what a PSP-1000 gives to progr
 | `EBOOT.PBP` | 21.1 MiB | 11.4 MiB |
 | Code and data in memory | 16.1 MiB | 8.4 MiB |
 | Free when an empty project starts, PSP-2000 and later | about 23 MiB | 44.4 MiB |
-| Free when an empty project starts, PSP-1000 | does not start | 12.4 MiB |
+| Free when an empty project starts, PSP-1000 | does not start | 12.2 MiB |
 
 The scripts, scenes, textures and sounds of a game share the free part. The debug template is much
 larger and leaves about 9 MiB free on a PSP-1000.
@@ -362,6 +363,11 @@ needed. The SRC channel is the only one with a sample rate converter, so the mix
 
 ### Changes outside of this folder
 
+- `core/io/resource_keep_alive.*`, `resource_loader.*`: the cache for unused assets, see [3D games](README_3D.md).
+- `core/os/memory.*`, `core/templates/cowdata.h`: free unused assets before an allocation fails.
+- `core/io/compression.cpp`: the zstd context is `static`. `thread_local` is defined away here, so it was created
+  for every file.
+- `scene/3d/lightmap_gi.*`: `bake()` for scripts. `scene/resources/material.cpp`: no shaders for 3D materials.
 - `platform_methods.py`, `core/config/engine.cpp`, `core/os/os.cpp`: the architecture `mips32`.
 - `core/object/worker_thread_pool.cpp`: frees group tasks in builds without threads.
 - `core/templates/safe_refcount.h`: no lock-free requirement in builds without threads.

@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cu2h0q5xmx208"
-path="res://.godot/imported/plants.png-975e9f0abb12d1c68713ed317eaf0aa9.ctex"
+path.s3tc="res://.godot/imported/plants.png-975e9f0abb12d1c68713ed317eaf0aa9.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/plants.png"
-dest_files=["res://.godot/imported/plants.png-975e9f0abb12d1c68713ed317eaf0aa9.ctex"]
+dest_files=["res://.godot/imported/plants.png-975e9f0abb12d1c68713ed317eaf0aa9.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

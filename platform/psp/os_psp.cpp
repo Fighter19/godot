@@ -34,9 +34,11 @@
 #include "dir_access_psp.h"
 #include "display_server_psp.h"
 #include "file_access_psp.h"
+#include "gu_context_psp.h"
 
 #include "core/input/input.h"
 #include "core/io/ip.h"
+#include "core/io/resource_keep_alive.h"
 #include "core/os/main_loop.h"
 #include "main/main.h"
 
@@ -156,7 +158,21 @@ uint64_t OS_PSP::to_unix_time(const ScePspDateTime &p_time) {
 	return t;
 }
 
+// Called when memory runs out.
+static SceUID main_thread = -1;
+static bool free_unused_asset() {
+	GuContext *gu = GuContext::get_singleton();
+	// The audio thread must not touch resources, and a half built frame may point to them.
+	if (sceKernelGetThreadId() != main_thread || !gu || gu->is_in_frame()) {
+		return false;
+	}
+	// Buffers of the GE are freed when it is done with them. Get those first.
+	return gu->release_unused() || ResourceKeepAlive::evict_one();
+}
+
 void OS_PSP::initialize() {
+	main_thread = sceKernelGetThreadId();
+	Memory::low_memory_handler = free_unused_asset;
 	FileAccess::make_default<FileAccessPSP>(FileAccess::ACCESS_RESOURCES);
 	FileAccess::make_default<FileAccessPSP>(FileAccess::ACCESS_USERDATA);
 	FileAccess::make_default<FileAccessPSP>(FileAccess::ACCESS_FILESYSTEM);

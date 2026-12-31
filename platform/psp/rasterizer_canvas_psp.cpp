@@ -794,7 +794,6 @@ void RasterizerCanvasPSP::canvas_render_items(RID p_to_render_target, Item *p_it
 	ERR_FAIL_NULL(rt);
 
 	storage->render_target_do_clear_request(p_to_render_target);
-	rt->used = true;
 	if (!p_item_list || !storage->render_target_prepare(rt)) {
 		return;
 	}

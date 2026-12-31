@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvn45o3kw7fxm"
-path="res://.godot/imported/grass_night.png-d86b3f6f82f3c5535bfe0c5a2eaba1dd.ctex"
+path.s3tc="res://.godot/imported/grass_night.png-d86b3f6f82f3c5535bfe0c5a2eaba1dd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/grass_night.png"
-dest_files=["res://.godot/imported/grass_night.png-d86b3f6f82f3c5535bfe0c5a2eaba1dd.ctex"]
+dest_files=["res://.godot/imported/grass_night.png-d86b3f6f82f3c5535bfe0c5a2eaba1dd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

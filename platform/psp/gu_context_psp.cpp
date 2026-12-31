@@ -260,7 +260,8 @@ void GuContext::clear(const Color &p_color) {
 		return;
 	}
 	_check_list_space();
-	const uint32_t color = pack_color(p_color);
+	// The alpha of an opaque viewport matters too, when its texture is drawn.
+	const uint32_t color = pack_color(p_color) | (target.transparent ? 0 : 0xFF000000);
 	sceGuClearColor(color);
 	sceGuClearStencil(color >> 24);
 	// sceGuClear covers the size given to sceGuDispBuffer, which is unset here, so the clear
@@ -275,7 +276,7 @@ void GuContext::clear(const Color &p_color) {
 		v[i * 2 + 0] = { color, (int16_t)(i * 64), 0, 0, 0 };
 		v[i * 2 + 1] = { color, (int16_t)MIN((i + 1) * 64, (int)target.width), (int16_t)target.height, 0, 0 };
 	}
-	sceGuSendCommandi(211, ((GU_COLOR_BUFFER_BIT | (target.transparent ? GU_STENCIL_BUFFER_BIT : 0)) << 8) | 1);
+	sceGuSendCommandi(211, ((GU_COLOR_BUFFER_BIT | GU_STENCIL_BUFFER_BIT) << 8) | 1);
 	sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, columns * 2, nullptr, v);
 	sceGuSendCommandi(211, 0);
 }
@@ -426,12 +427,19 @@ void GuContext::flush() {
 
 void *GuContext::allocate(uint32_t p_size) {
 	void *memory = memalign(64, p_size);
-	while (!memory && ResourceKeepAlive::evict_one()) {
-		sync();
-		_release_pending();
+	while (!memory && (release_unused() || ResourceKeepAlive::evict_one())) {
 		memory = memalign(64, p_size);
 	}
 	return memory;
+}
+
+bool GuContext::release_unused() {
+	if (frames[0].pending_frees.is_empty() && frames[1].pending_frees.is_empty()) {
+		return false;
+	}
+	sync();
+	_release_pending();
+	return true;
 }
 
 void GuContext::free_deferred(void *p_memory) {
