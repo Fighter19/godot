@@ -118,7 +118,8 @@ def png(path, size) -> bytes:
 
 def find_template() -> Path:
     bin_dir = Path(__file__).resolve().parents[2] / "bin"
-    found = sorted(bin_dir.glob("godot.psp.template_*.EBOOT.PBP"), key=lambda p: "release" not in p.name)
+    # Release first, then the shortest name: the one without an extra_suffix.
+    found = sorted(bin_dir.glob("godot.psp.template_*.EBOOT.PBP"), key=lambda p: ("release" not in p.name, len(p.name)))
     if not found:
         sys.exit(f"No PSP template in {bin_dir}, build one or pass --template")
     return found[0]

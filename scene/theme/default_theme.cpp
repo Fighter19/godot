@@ -143,7 +143,13 @@ void fill_default_theme(Ref<Theme> &theme, const Ref<Font> &default_font, const 
 	// Convert the generated icon sources to a dictionary for easier access.
 	// Unlike the editor icons, there is no central repository of icons in the Theme resource itself to keep it tidy.
 	Dictionary icons;
-#ifndef PSP_ENABLED // Can't draw SVG files.
+#ifdef PSP_ENABLED
+	// Can't draw SVG files. Controls need a texture, but it can be the same empty one for all.
+	const Ref<ImageTexture> no_icon(memnew(ImageTexture));
+	for (int i = 0; i < default_theme_icons_count; i++) {
+		icons[default_theme_icons_names[i]] = no_icon;
+	}
+#else
 	for (int i = 0; i < default_theme_icons_count; i++) {
 		icons[default_theme_icons_names[i]] = generate_icon(i);
 	}

@@ -17,7 +17,7 @@ a 2D port: the renderer draws canvas items with the PSP's Graphics Engine (GE) a
 
 | Area | State |
 | --- | --- |
-| Hardware | PSP-2000, 3000, Go and Street with 64 MB. **The PSP-1000 is not supported**, 24 MB can't hold the engine |
+| Hardware | All models. About 12 MiB are free for a game on a PSP-1000, 44 MiB on later ones, see [memory](#memory) |
 | Scripting | GDScript. No C#, no GDExtension |
 | 2D drawing | Sprites, animated sprites, tiles, text, nine patches, polygons, lines, `_draw()`, meshes, multimeshes, `CPUParticles2D`, parallax, clipping rectangles, blend modes, stretch modes |
 | `SubViewport` | Up to 512x512, limited by about 900 KiB of free video memory. Transparent ones only have on/off alpha |
@@ -26,7 +26,7 @@ a 2D port: the renderer draws canvas items with the PSP's Graphics Engine (GE) a
 | Audio | WAV, QOA/ADPCM and Ogg Vorbis, buses and effects, mixed in software |
 | Input | All buttons and the analog nub, as joypad 0 |
 | Files | `res://` from a PCK, `user://` in a `userdata` folder next to the EBOOT |
-| UI | All common controls. Editor-like ones are left out to save memory, see [the build profile](#memory) |
+| UI | Labels, buttons, `LineEdit`, containers, scroll bars, `TextureRect`, `ProgressBar`... Larger controls such as `RichTextLabel`, `TabContainer`, `Tree` and `OptionButton` need [another build profile](#getting-features-back) |
 | Networking, threads, navigation, video | Not included |
 
 ## Building the template
@@ -45,18 +45,44 @@ scons platform=psp target=template_release scu_build=yes
 ```
 
 The result is `bin/godot.psp.template_release.mips32.nothreads.EBOOT.PBP`. Use
-`target=template_debug` for a build with full error checks, script backtraces and a log file.
+`target=template_debug` for a build with full error messages, script backtraces and a log file.
 `scu_build=yes` is optional and only makes the compilation several times faster.
+
+Release templates are linked with link time optimization, which takes more than a minute each
+time. Pass `lto=none` while you work on the engine itself.
+
+**Develop with the debug template, on a PSP-2000 or later or in PPSSPP.** To save memory, release
+templates say nothing when an engine function is used wrongly. Script errors are still written to
+the log.
 
 Options of this platform:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `psp_stack_size` | 512 | Main thread stack in KiB. GDScript recursion lives here |
-| `psp_kernel_reserve` | 1024 | KiB kept out of the heap, for thread stacks and kernel objects |
+| `psp_stack_size` | 256 | Main thread stack in KiB. 200 nested GDScript calls take about 140 |
+| `psp_kernel_reserve` | 128 | KiB kept out of the heap, for thread stacks and kernel objects |
 | `psp_map` | no | Write `bin/godot.psp.map` to see what takes up space |
 | `psp_title` | Godot Engine | Title of the bare template, `package.py` replaces it |
-| `build_profile` | `platform/psp/psp.gdbuild` | Classes left out. Pass `build_profile=` to keep them all |
+| `build_profile` | `platform/psp/psp.gdbuild` | Classes left out, see [getting features back](#getting-features-back) |
+
+### Getting features back
+
+The default leaves out everything that a small 2D game rarely needs. For PSP-2000 and later, or if
+you have memory to spare, build with more classes:
+
+```bash
+scons platform=psp target=template_release scu_build=yes disable_advanced_gui=no build_profile=platform/psp/psp_full.gdbuild
+```
+
+| Missing by default | How to get it |
+| --- | --- |
+| `RichTextLabel`, `TabContainer`, `Tree`, `ItemList`, `OptionButton`, `SpinBox`, `PopupMenu`, dialogs, split containers | The command above |
+| `AnimationTree` and its nodes, `XMLParser`, `HashingContext`, `AudioStreamGenerator`, some audio effects | `build_profile=platform/psp/psp_full.gdbuild`, or remove single lines from `psp.gdbuild` |
+| Fonts in WOFF2 files | `brotli=yes`. TTF files always work |
+| OpenType fonts with CFF outlines (most `.otf` files) | Convert them to TTF, or add the drivers to `ftmodule_psp.h` |
+| `RegEx`, `FastNoiseLite`, MP3... | `module_regex_enabled=yes` and so on. `RegEx` also has to be removed from `psp.gdbuild` |
+
+A scene or script that uses a missing class fails to load, with a message in the log.
 
 ## Making a game
 
@@ -143,14 +169,14 @@ console is slower. A frame at 60 FPS has 16.7 ms.
 | Scene | CPU time |
 | --- | --- |
 | Empty | 0.3 ms |
-| 200 sprites that do not move | 1.9 ms |
-| 200 sprites moved by one script | 4.5 ms |
+| 200 sprites that do not move | 2.0 ms |
+| 200 sprites moved by one script | 4.6 ms |
 | 30 rigid bodies | 0.9 ms |
 | `CPUParticles2D` with 200 particles | 3.7 ms |
 | 12 labels with 43 characters | 1.7 ms |
-| Script loop, 100,000 additions of `Vector2` | 71 ms |
-| Script loop, 100,000 times `n += i & 3` with `int` | 86 ms |
-| Script loop, 100,000 times `x += i * 0.5` with `float` | 183 ms |
+| Script loop, 100,000 additions of `Vector2` | 70 ms |
+| Script loop, 100,000 times `n += i & 3` with `int` | 85 ms |
+| Script loop, 100,000 times `x += i * 0.5` with `float` | 182 ms |
 
 ## Differences from other platforms
 
@@ -172,6 +198,14 @@ console is slower. A frame at 60 FPS has 16.7 ms.
   Arabic or Devanagari.
 - **Mirrored repeat** repeats without mirroring.
 - **Textures that are not powers of two repeat** through extra sprites, one per repetition.
+- **The default font** only has Latin characters. Import a TTF for others, and a small one: a font is
+  kept in memory as a whole.
+- **`Color8()` and other deprecated functions** are missing (`deprecated=no`). Use `Color.from_rgba8()`.
+- **No context menu** in `LineEdit`, no theme icons (such as the check mark of a `CheckBox`: set your own
+  in a theme), and no names of languages and countries in `TranslationServer`.
+- **`Image` can't save WebP** and nothing can compress with Zstandard. Reading both works, and
+  `save_png()`, Deflate and GZip do too.
+- **`Geometry3D`** and all 3D functions of `RenderingServer` are missing.
 - **Clock and randomness:** `Crypto` is missing, and `OS.get_entropy()` is a clock seeded
   generator. Do not use it for security.
 - **Suspend:** the console may sleep at any time. Files are reopened after it. There is no
@@ -232,29 +266,53 @@ for the points marked **HW**.
 - `-G0`, `-Wl,-q` and the SDK's `prxspecs` and `linkfile.prx` are what a relocatable PRX needs.
   SCons must not pass `-s` to the linker, as that removes the relocations.
 - PCRE2 is built without its JIT, which needs `mmap`.
-- Brotli stays enabled although it takes space: the built-in font is a WOFF2 file, and without
-  Brotli all text turns into boxes with hexadecimal codes.
+- **The runtime replacements are compiled without LTO.** `libc_psp.cpp` and `softfp_psp.cpp` implement
+  functions that the compiler calls on its own, after LTO decided what to keep.
+- `-fno-threadsafe-statics` and `-mno-check-zero-division` save 1% of the code. An integer division
+  by zero gives a wrong result instead of a crash. GDScript checks for it itself.
 
 ### Memory
 
-| Item | Size |
-| --- | --- |
-| Memory for programs with the large memory setting (PSP-2000 and later) | about 52 MiB |
-| Release template, code and data | 16.1 MiB |
-| Free when a small project starts | about 23 MiB |
-| Free in the running sample | about 20 MiB |
+Release template, measured in PPSSPP. "24 MiB" is what a PSP-1000 gives to programs.
 
-- **The engine itself is the largest user of memory**, as all code is loaded at the start. The
-  first build had 22 MiB of code. Optimising for size (`optimize=size_extra`), no 3D, few modules
-  and the build profile brought it down to 16.
-- `psp.gdbuild` lists the classes that are left out: `TextEdit`, `CodeEdit`, `GraphEdit`,
-  `FileDialog`, `ColorPicker`, `MenuBar`, sockets and `HTTPRequest`, 3D resources, visual
-  shaders, `GPUParticles2D` and others. A scene that uses one fails to load that node. To get a
-  class back, remove its line and build the template again. More can be left out the same way
-  if your game needs the memory.
+| | First version | Now |
+| --- | --- | --- |
+| `EBOOT.PBP` | 21.1 MiB | 11.4 MiB |
+| Code and data in memory | 16.1 MiB | 8.4 MiB |
+| Free when an empty project starts, PSP-2000 and later | about 23 MiB | 44.4 MiB |
+| Free when an empty project starts, PSP-1000 | does not start | 12.4 MiB |
+
+The scripts, scenes, textures and sounds of a game share the free part. The debug template is much
+larger and leaves about 9 MiB free on a PSP-1000.
+
+**The engine itself is the largest user of memory**, as all code is loaded at the start. This is what
+made it smaller:
+
+- **Fewer classes and modules**, no 3D, `optimize=size_extra`. `psp.gdbuild` lists the classes that are
+  left out.
+- **`LAZY_CLASS_BINDING`:** Godot normally registers all methods, properties and signals of 500 classes at
+  the start. Now a class registers its members when something asks for them the first time. Together with
+  the smaller first allocations below, this freed about 10 MiB of heap, more than anything else.
+- **`COMPACT_BINDINGS`:** each method has three or four generated ways to be called. Those for GDExtension and
+  C# are gone, and built-in types share one path made from tables. Scripts run at the same speed.
+- **`SILENT_ERROR_MACROS`** (release only) removes the texts of all `ERR_FAIL_*` checks. The checks remain.
+- **Link time optimization**, 0.8 MiB.
+- **Stubs for unused parts:** the 3D scene culling (`rendering_method_psp.h`), the shader compiler, the
+  headless display driver, the dummy text server, WebP encoding, Brotli, FreeType drivers for old formats
+  (`ftmodule_psp.h`).
+- **Smaller first allocations:** `RID_ALLOC_MAX_CHUNK_BYTE_SIZE`, `PAGED_ALLOCATOR_DEFAULT_PAGE_SIZE`, the
+  table of `StringName`, the command queue. The defaults are made for thousands of objects.
+- **A subset of the default font** (`fonts/`), 24 KiB instead of 64 plus the Brotli decompressor.
+
+To see what takes up space, build with `psp_map=yes lto=none` and use `psp-nm -S -C --size-sort` on the
+`.elf` in `bin/`.
+
 - **The heap is taken at once** and is as large as possible, minus `psp_kernel_reserve`. Static
-  memory reduces it. `OS.get_memory_info()["free"]` includes the part not used yet.
-- `MEMSIZE=1` in the EBOOT's PARAM.SFO asks for the large memory, `package.py` keeps it.
+  memory reduces it. A negative `PSP_HEAP_SIZE_KB`, which older homebrew uses for this, is ignored by the
+  current SDK, `PSP_HEAP_THRESHOLD_SIZE_KB` works. `OS.get_memory_info()["free"]` includes the part not used yet.
+- `MEMSIZE=1` in the EBOOT's PARAM.SFO asks for the large memory, `package.py` keeps it. A PSP-1000
+  ignores it, so the same EBOOT works on all models.
+- To test a game with the memory of a PSP-1000, set `MEMSIZE` to 0 in PARAM.SFO.
 - Every group task leaked in builds without threads, and physics starts them in each step. This
   is fixed in `core/object/worker_thread_pool.cpp`.
 
@@ -307,6 +365,16 @@ needed. The SRC channel is the only one with a sample rate converter, so the mix
 - `platform_methods.py`, `core/config/engine.cpp`, `core/os/os.cpp`: the architecture `mips32`.
 - `core/object/worker_thread_pool.cpp`: frees group tasks in builds without threads.
 - `core/templates/safe_refcount.h`: no lock-free requirement in builds without threads.
+- `core/object/gdtype.*`, `class_db.*`, `object.*`: `LAZY_CLASS_BINDING`.
+- `core/object/method_bind*`, `core/variant/variant_*.cpp`: `COMPACT_BINDINGS`.
+- `core/error/error_macros.h`: `SILENT_ERROR_MACROS`.
+- `core/io/logger.*`: removes colour codes from log files without a regular expression.
+- `scene/theme/default_theme.cpp`: skips the styles of classes that are not compiled in.
+- `scene/register_scene_types.cpp`, `core/register_core_types.cpp`: no setup for disabled classes.
+- Several files have small `PSP_ENABLED` blocks that leave something out. Search for that name to see them.
+
+The first three groups are switched on by defines in `detect.py`. Without them the engine is built as
+usual, so they can stay in when you merge a newer Godot version.
 
 ## Debugging
 
@@ -338,11 +406,15 @@ Tested in the emulator:
   textures back, screenshots with `get_viewport().get_texture().get_image()`.
 - Stretch modes `viewport` with `keep` and `canvas_items` with `expand`.
 - `package.py`, with a separate and with an included PCK, and the message for a missing one.
+- The sample and the measurements above with 24 MiB, as on a PSP-1000.
+- 66 lines of results from a script that calls built-in methods, operators, signals, properties, files,
+  animations and scenes in many ways: the same as on a PC, with both templates and with `psp_full.gdbuild`.
+- Creating every node and resource class of both profiles, drawing all controls and sending them input.
 - `softfp_psp.cpp`, against the FPU of a PC (`tests/softfp_test.cpp`).
 
 Not tested:
 
-- **Loading on a console.** The EBOOT is a 21 MiB PRX, far larger than usual homebrew. Try this
+- **Loading on a console.** The EBOOT is an 11 MiB PRX, far larger than usual homebrew. Try this
   first, with the sample. If the loader refuses it, reduce the code size.
 - Files after suspending, exiting with the HOME menu, the analog nub.
 - The speed on hardware. PPSSPP does not simulate cache misses, slow memory or the time the GE
