@@ -149,7 +149,7 @@ private:
 	void _release_pending();
 	void _apply_state();
 	void _apply_target();
-	bool _check_list_space();
+	bool _check_list_space(uint32_t p_extra = 0);
 	void _next_chunk();
 	void _wait_and_present();
 
@@ -184,7 +184,7 @@ public:
 	bool begin_3d(const Rect2i &p_viewport);
 	void end_3d();
 	// Call before each draw. True if the list was restarted.
-	bool reserve_list() { return _check_list_space(); }
+	bool reserve_list(uint32_t p_extra = 0) { return _check_list_space(p_extra); }
 	void send_blend(BlendMode p_blend) { _send_blend(p_blend); }
 	void send_texture(const GuTexture *p_texture) { _send_texture(p_texture); }
 	void count_draw(uint32_t p_vertices) {

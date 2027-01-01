@@ -1105,7 +1105,7 @@ func _follow(delta: float, now := false) -> void:
 		# Not straight from above, it would turn wildly.
 		at += Vector3(sin(_camera_yaw), 0, cos(_camera_yaw)) * 0.4
 	if area is IsleArea:
-		(area as IsleArea).clear_view(at, _camera_at)
+		(area as IsleArea).clear_view(at, _camera_at, 1.0 if now else delta)
 	_camera.look_at_from_position(at + _shake * 1.5, _camera_at + Vector3.UP * 0.15 + _shake * 0.5)
 
 

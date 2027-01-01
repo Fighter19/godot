@@ -7,7 +7,7 @@ extends GardenArea
 const N := 28 # Cells of 1 m per side.
 const CHUNK := 7
 const COLORS := [Color(0.95, 0.88, 0.68), Color(0.5, 0.82, 0.25), Color(1.0, 0.9, 0.66), Color(0.42, 0.55, 0.85), Color(0.86, 0.52, 0.4), Color(1.0, 0.74, 0.86)]
-const TALL := ["stuff", "hut", "workshop"]
+const TALL := { "stuff": [0.75, 2.3], "hut": [0.9, 1.7], "workshop": [0.8, 1.5] } # What can hide somebody: radius, height.
 ## Things to walk around, with their radius.
 const SOLID := { "stuff": 0.35, "bench": 0.5, "lamp": 0.2, "hut": 0.85, "kitchen": 0.8, "workshop": 0.8, "bath": 0.98, "piano": 0.7, "studio": 0.6,
 	"telescope": 0.45, "site": 0.75, "statue": 0.45, "grave": 0.35 }
@@ -216,17 +216,25 @@ func _show_thing(tile: int) -> void:
 			node.get_child(0).visible = ripe
 
 
-## Nothing may stand between the camera and whom it follows.
-func clear_view(camera: Vector3, focus: Vector3) -> void:
+## What stands between the camera and whom it follows becomes see-through.
+func clear_view(camera: Vector3, focus: Vector3, delta: float) -> void:
 	for tile: int in _nodes:
 		var node: Node3D = _nodes[tile]
-		if life.thing(tile).get("k", "") in TALL:
+		var kind: String = life.thing(tile).get("k", "")
+		if TALL.has(kind):
 			var way := focus - camera
 			way.y = 0.0
 			var to := node.position - camera
 			to.y = 0.0
-			var t := clampf(to.dot(way) / maxf(way.length_squared(), 0.01), 0.0, 0.85)
-			node.visible = (to - way * t).length_squared() > 1.1
+			var size: Array = TALL[kind]
+			var t := to.dot(way) / maxf(way.length_squared(), 0.01)
+			var covers: bool = t > 0.0 and t < 0.95 and (to - way * t).length_squared() < size[0] * size[0] \
+					and lerpf(camera.y, focus.y, t) < node.position.y + size[1] * node.scale.y + 0.2
+			# Fades, so that nothing seems to vanish.
+			var mesh: MeshInstance3D = node
+			var goal := 0.65 if covers else 0.0
+			if mesh.transparency != goal:
+				mesh.transparency = move_toward(mesh.transparency, goal, delta * 3.0)
 
 
 ## Statues look like whom they are about, in stone.

@@ -309,6 +309,7 @@ void SceneRendererPSP::_add_draws(Instance *p_instance, const MeshStoragePSP::Ge
 			Draw draw;
 			draw.instance = p_instance;
 			draw.surface = &surface;
+			draw.aabb = &p_geometry->aabb;
 			draw.material = material ? material : &default_material;
 			draw.shader = shader ? shader : &default_shader;
 			draw.transform = p_transform;
@@ -590,9 +591,221 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 	}
 }
 
-void SceneRendererPSP::_draw_surface(const MeshStoragePSP::Surface3D &p_surface, const void *p_vertices, int p_vertex_type) {
+static int vertex_stride(int p_vertex_type) {
+	return 12 + ((p_vertex_type & GU_TEXTURE_32BITF) ? 8 : 0) + ((p_vertex_type & GU_COLOR_8888) == GU_COLOR_8888 ? 4 : 0) + ((p_vertex_type & GU_NORMAL_8BIT) ? 4 : 0);
+}
+
+// The GE only clips at the near plane. A triangle with a corner outside of its 4096 x 4096 pixels of drawing
+// space vanishes as a whole, which happens to everything large that passes the camera. Cuts those triangles.
+// Returns false if the surface can be drawn as it is.
+bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform, const void *p_vertices, int p_vertex_type) {
+	const MeshStoragePSP::Surface3D &surface = *p_draw.surface;
+	if (surface.primitive != GU_TRIANGLES) {
+		return false;
+	}
+	// From the mesh to clip space.
+	const Transform3D model_view = view * p_transform;
+	float m[4][4];
+	for (int row = 0; row < 4; row++) {
+		for (int i = 0; i < 4; i++) {
+			m[row][i] = i == 3 ? projection.columns[3][row] : 0.0f;
+			for (int k = 0; k < 3; k++) {
+				m[row][i] += projection.columns[k][row] * (i == 3 ? model_view.origin[k] : model_view.basis.rows[k][i]);
+			}
+		}
+	}
+	static constexpr int PLANES = 5;
+	float planes[PLANES][4]; // Positive inside.
+	for (int i = 0; i < 4; i++) {
+		planes[0][i] = m[3][i] + m[2][i];
+		planes[1][i] = m[3][i] * guard_x + m[0][i];
+		planes[2][i] = m[3][i] * guard_x - m[0][i];
+		planes[3][i] = m[3][i] * guard_y + m[1][i];
+		planes[4][i] = m[3][i] * guard_y - m[1][i];
+	}
+	const Vector3 half = p_draw.aabb->size * 0.5f;
+	const Vector3 center = p_draw.aabb->position + half;
+	bool inside = true;
+	for (const float *p : planes) {
+		if (p[0] * center.x + p[1] * center.y + p[2] * center.z + p[3] < Math::abs(p[0]) * half.x + Math::abs(p[1]) * half.y + Math::abs(p[2]) * half.z) {
+			inside = false;
+			break;
+		}
+	}
+	if (inside) {
+		return false;
+	}
+
+	const int stride = vertex_stride(p_vertex_type);
+	const uint8_t *data = (const uint8_t *)p_vertices;
+	clip_codes.resize(surface.vertex_count);
+	uint8_t any = 0;
+	for (uint32_t i = 0; i < surface.vertex_count; i++) {
+		const float *v = (const float *)(data + (i + 1) * stride - 12);
+		uint8_t code = 0;
+		for (int j = 0; j < PLANES; j++) {
+			const float *p = planes[j];
+			code |= (p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3] < 0.0f) << j;
+		}
+		clip_codes[i] = code;
+		any |= code;
+	}
+	if (!any) {
+		return false;
+	}
+
+	struct Vertex {
+		float position[3];
+		float uv[2];
+		float color[4];
+		float normal[3];
+		float distance;
+	};
+	static constexpr int FLOATS = 12; // All but the distance.
+	static constexpr uint32_t MAX_BYTES = 32 * 1024; // A third of the display list.
+	const bool has_uv = p_vertex_type & GU_TEXTURE_32BITF;
+	const bool has_color = (p_vertex_type & GU_COLOR_8888) == GU_COLOR_8888;
+	const bool has_normal = p_vertex_type & GU_NORMAL_8BIT;
+
+	clip_runs.clear();
+	clip_vertices.clear();
+	const uint32_t count = surface.indices ? surface.index_count : surface.vertex_count;
+	uint32_t run_start = 0;
+	for (uint32_t i = 0; i + 2 < count; i += 3) {
+		uint32_t corners[3];
+		for (int j = 0; j < 3; j++) {
+			corners[j] = surface.indices ? surface.indices[i + j] : i + j;
+		}
+		const uint8_t c0 = clip_codes[corners[0]];
+		const uint8_t c1 = clip_codes[corners[1]];
+		const uint8_t c2 = clip_codes[corners[2]];
+		// The GE may drop what is completely outside.
+		if (!(c0 | c1 | c2) || (c0 & c1 & c2)) {
+			continue;
+		}
+		if (i > run_start) {
+			clip_runs.push_back({ run_start, i - run_start });
+		}
+		run_start = i + 3;
+
+		Vertex buffers[2][3 + PLANES];
+		Vertex *polygon = buffers[0];
+		Vertex *next = buffers[1];
+		int size = 3;
+		for (int j = 0; j < 3; j++) {
+			const uint8_t *source = data + corners[j] * stride;
+			Vertex &v = polygon[j];
+			v = Vertex();
+			if (has_uv) {
+				memcpy(v.uv, source, 8);
+				source += 8;
+			}
+			if (has_color) {
+				for (int k = 0; k < 4; k++) {
+					v.color[k] = source[k];
+				}
+				source += 4;
+			}
+			if (has_normal) {
+				for (int k = 0; k < 3; k++) {
+					v.normal[k] = ((const int8_t *)source)[k];
+				}
+				source += 4;
+			}
+			memcpy(v.position, source, 12);
+		}
+		for (int j = 0; j < PLANES && size; j++) {
+			if (!((c0 | c1 | c2) & (1 << j))) {
+				continue;
+			}
+			const float *p = planes[j];
+			for (int k = 0; k < size; k++) {
+				const float *v = polygon[k].position;
+				polygon[k].distance = p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3];
+			}
+			int kept = 0;
+			for (int k = 0; k < size; k++) {
+				const Vertex &a = polygon[k];
+				const Vertex &b = polygon[(k + 1) % size];
+				if (a.distance >= 0.0f) {
+					next[kept++] = a;
+				}
+				if ((a.distance >= 0.0f) != (b.distance >= 0.0f)) {
+					// Always from the inside, so that neighbors get the very same point.
+					const Vertex &from = a.distance >= 0.0f ? a : b;
+					const Vertex &to = a.distance >= 0.0f ? b : a;
+					const float t = from.distance / (from.distance - to.distance);
+					Vertex &v = next[kept++];
+					for (int f = 0; f < FLOATS; f++) {
+						((float *)&v)[f] = ((const float *)&from)[f] + (((const float *)&to)[f] - ((const float *)&from)[f]) * t;
+					}
+				}
+			}
+			SWAP(polygon, next);
+			size = kept;
+		}
+		if (size < 3 || clip_vertices.size() + (size - 2) * 3 * stride > MAX_BYTES) {
+			continue;
+		}
+		uint32_t at = clip_vertices.size();
+		clip_vertices.resize(at + (size - 2) * 3 * stride);
+		uint8_t *out = clip_vertices.ptr() + at;
+		for (int j = 1; j + 1 < size; j++) {
+			for (const int k : { 0, j, j + 1 }) {
+				const Vertex &v = polygon[k];
+				if (has_uv) {
+					memcpy(out, v.uv, 8);
+					out += 8;
+				}
+				if (has_color) {
+					for (int f = 0; f < 4; f++) {
+						out[f] = (uint8_t)(v.color[f] + 0.5f);
+					}
+					out += 4;
+				}
+				if (has_normal) {
+					for (int f = 0; f < 3; f++) {
+						((int8_t *)out)[f] = (int8_t)v.normal[f];
+					}
+					out[3] = 0;
+					out += 4;
+				}
+				memcpy(out, v.position, 12);
+				out += 12;
+			}
+		}
+	}
+	const uint32_t end = count - count % 3;
+	if (end > run_start) {
+		clip_runs.push_back({ run_start, end - run_start });
+	}
+	return true;
+}
+
+void SceneRendererPSP::_draw_surface(const MeshStoragePSP::Surface3D &p_surface, const void *p_vertices, int p_vertex_type, bool p_clipped) {
 	// A command takes 65535 vertices at most. Only triangle lists can be that long.
 	static constexpr uint32_t MAX_COUNT = 65532;
+	if (p_clipped) {
+		const int stride = vertex_stride(p_vertex_type);
+		for (const Run &run : clip_runs) {
+			for (uint32_t i = 0; i < run.count; i += MAX_COUNT) {
+				const int count = MIN(run.count - i, MAX_COUNT);
+				if (p_surface.indices) {
+					sceGuDrawArray(GU_TRIANGLES, p_vertex_type | GU_INDEX_16BIT | GU_TRANSFORM_3D, count, p_surface.indices + run.start + i, p_vertices);
+				} else {
+					sceGuDrawArray(GU_TRIANGLES, p_vertex_type | GU_TRANSFORM_3D, count, nullptr, (const uint8_t *)p_vertices + (run.start + i) * stride);
+				}
+			}
+			gu->count_draw(run.count);
+		}
+		if (!clip_vertices.is_empty()) {
+			void *copy = sceGuGetMemory(clip_vertices.size()); // Uncached, a part of the display list.
+			memcpy(copy, clip_vertices.ptr(), clip_vertices.size());
+			sceGuDrawArray(GU_TRIANGLES, p_vertex_type | GU_TRANSFORM_3D, clip_vertices.size() / stride, nullptr, copy);
+			gu->count_draw(clip_vertices.size() / stride);
+		}
+		return;
+	}
 	if (p_surface.indices) {
 		for (uint32_t i = 0; i < p_surface.index_count; i += MAX_COUNT) {
 			sceGuDrawArray(p_surface.primitive, p_vertex_type | GU_INDEX_16BIT | GU_TRANSFORM_3D, MIN(p_surface.index_count - i, MAX_COUNT), p_surface.indices + i, p_vertices);
@@ -605,7 +818,20 @@ void SceneRendererPSP::_draw_surface(const MeshStoragePSP::Surface3D &p_surface,
 }
 
 void SceneRendererPSP::_draw(const Draw &p_draw) {
-	if (gu->reserve_list()) {
+	Transform3D transform = p_draw.transform;
+	if (p_draw.shader->billboard) {
+		const Vector3 scale = transform.basis.get_scale_abs();
+		Basis facing = camera->transform.basis;
+		if (p_draw.shader->billboard == 2) {
+			const Vector3 back = facing.get_column(2);
+			const Vector3 right = Vector3(0, 1, 0).cross(back).normalized();
+			facing = Basis(right, Vector3(0, 1, 0), right.cross(Vector3(0, 1, 0)));
+		}
+		transform.basis = facing;
+		transform.basis.scale_local(scale);
+	}
+	const bool clipped = _clip(p_draw, transform, p_draw.surface->vertices, p_draw.surface->vertex_type);
+	if (gu->reserve_list(clipped ? _get_clip_list_size() : 0)) {
 		_begin_state();
 	}
 	_apply_material(p_draw);
@@ -619,22 +845,8 @@ void SceneRendererPSP::_draw(const Draw &p_draw) {
 		sceGuFrontFace((cull == RSE::CULL_MODE_FRONT) != p_draw.instance->mirrored ? GU_CCW : GU_CW);
 	}
 
-	if (p_draw.shader->billboard) {
-		Transform3D transform = p_draw.transform;
-		const Vector3 scale = transform.basis.get_scale_abs();
-		Basis facing = camera->transform.basis;
-		if (p_draw.shader->billboard == 2) {
-			const Vector3 back = facing.get_column(2);
-			const Vector3 right = Vector3(0, 1, 0).cross(back).normalized();
-			facing = Basis(right, Vector3(0, 1, 0), right.cross(Vector3(0, 1, 0)));
-		}
-		transform.basis = facing;
-		transform.basis.scale_local(scale);
-		_set_model_matrix(transform);
-	} else {
-		_set_model_matrix(p_draw.transform);
-	}
-	_draw_surface(*p_draw.surface, p_draw.surface->vertices, p_draw.surface->vertex_type);
+	_set_model_matrix(transform);
+	_draw_surface(*p_draw.surface, p_draw.surface->vertices, p_draw.surface->vertex_type, clipped);
 }
 
 // Multiplies what was drawn with the lightmaps. The GE has a single texture unit.
@@ -667,7 +879,10 @@ void SceneRendererPSP::_draw_lightmaps() {
 		if (!layer.data) {
 			continue;
 		}
-		if (gu->reserve_list()) {
+		// The same cuts as before, or the depths would differ.
+		const int vertex_type = GU_TEXTURE_32BITF | GU_VERTEX_32BITF;
+		const bool clipped = _clip(*draw, draw->transform, draw->surface->lightmap_vertices, vertex_type);
+		if (gu->reserve_list(clipped ? _get_clip_list_size() : 0)) {
 			_begin_state();
 			begun = false;
 		}
@@ -704,7 +919,7 @@ void SceneRendererPSP::_draw_lightmaps() {
 			sceGuFrontFace((draw->shader->cull == RSE::CULL_MODE_FRONT) != instance->mirrored ? GU_CCW : GU_CW);
 		}
 		_set_model_matrix(draw->transform);
-		_draw_surface(*draw->surface, draw->surface->lightmap_vertices, GU_TEXTURE_32BITF | GU_VERTEX_32BITF);
+		_draw_surface(*draw->surface, draw->surface->lightmap_vertices, vertex_type, clipped);
 	}
 }
 
@@ -781,6 +996,9 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 			break;
 	}
 	view = camera->transform.affine_inverse();
+	// The screen is in the middle of the drawing space, a viewport somewhere on the screen. With some distance to the edge.
+	guard_x = MAX((2048 - 480 / 2) * 0.9f / (rt->size.x * 0.5f), 1.0f);
+	guard_y = MAX((2048 - 272 / 2) * 0.9f / (rt->size.y * 0.5f), 1.0f);
 	const Vector<Plane> planes = projection.get_projection_planes(camera->transform);
 	for (int i = 0; i < 6; i++) {
 		frustum[i] = planes[i];
@@ -859,6 +1077,7 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 		_draw(*draw);
 	}
 	_draw_lightmaps();
+	applied_material = nullptr; // A faded instance may share its material with an opaque one.
 	for (const Draw *draw : transparent) {
 		_draw(*draw);
 	}

@@ -110,6 +110,7 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	struct Draw {
 		Instance *instance;
 		const MeshStoragePSP::Surface3D *surface;
+		const AABB *aabb; // Of the whole mesh.
 		const MaterialStoragePSP::Material *material;
 		const MaterialStoragePSP::Shader *shader;
 		Transform3D transform; // Without billboarding.
@@ -139,6 +140,13 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	LocalVector<Draw *> transparent;
 	LocalVector<Instance *> lights;
 	LocalVector<Instance *> lightmaps;
+	struct Run {
+		uint32_t start;
+		uint32_t count;
+	};
+	LocalVector<Run> clip_runs; // Triangles that need no clipping.
+	LocalVector<uint8_t> clip_vertices; // The pieces of those that do.
+	LocalVector<uint8_t> clip_codes;
 
 	// The frame being drawn.
 	GuContext *gu = nullptr;
@@ -151,6 +159,8 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	float fog_end = 0.0f;
 	Projection projection;
 	Transform3D view;
+	float guard_x = 1.0f; // How far vertices may be outside of the screen, in half screens.
+	float guard_y = 1.0f;
 
 	// What the GE has.
 	const MaterialStoragePSP::Material *applied_material = nullptr;
@@ -166,7 +176,9 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	void _set_model_matrix(const Transform3D &p_transform);
 	void _apply_material(const Draw &p_draw);
 	void _apply_light(const Draw &p_draw);
-	void _draw_surface(const MeshStoragePSP::Surface3D &p_surface, const void *p_vertices, int p_vertex_type);
+	bool _clip(const Draw &p_draw, const Transform3D &p_transform, const void *p_vertices, int p_vertex_type);
+	uint32_t _get_clip_list_size() const { return clip_vertices.size() + clip_runs.size() * 48; }
+	void _draw_surface(const MeshStoragePSP::Surface3D &p_surface, const void *p_vertices, int p_vertex_type, bool p_clipped);
 	void _draw(const Draw &p_draw);
 	void _draw_lightmaps();
 

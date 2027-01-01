@@ -207,8 +207,8 @@ void GuContext::sync() {
 	}
 }
 
-bool GuContext::_check_list_space() {
-	if ((uint32_t)sceGuCheckList() > LIST_SIZE - LIST_MARGIN) {
+bool GuContext::_check_list_space(uint32_t p_extra) {
+	if ((uint32_t)sceGuCheckList() + p_extra > LIST_SIZE - LIST_MARGIN) {
 		sceGuFinish();
 		sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 		_start_list();

@@ -46,8 +46,8 @@ lavapipe is enough.
 - **`GPUParticles3D`, decals and reflection probes** are left out. `CPUParticles3D`, `Sprite3D` and `Label3D` work, but
   each is an object of its own. A MultiMesh of billboards is faster for many small things, see [`fx.gd`](garden/scripts/fx.gd).
 - **Mipmaps** are not used, so detailed textures flicker far away. Fog and soft textures hide it.
-- **Large triangles near the camera vanish** when one of their corners gets too far outside of the
-  screen: the GE does not clip them at the sides. Split floors and walls into pieces of one or two meters.
+- **Large triangles near the camera** are cut by the CPU, as the GE drops any triangle with a corner too far outside of
+  the screen. This only costs time for meshes that reach past the camera, so split large levels into several meshes.
 - **Reading a mesh back** (`surface_get_arrays()`) returns nothing on the console for surfaces with more
   than 64 vertices. They only stay in memory in the GE's format. Use `ArrayMesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE`
   for meshes you want to read or change.
