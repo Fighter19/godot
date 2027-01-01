@@ -66,6 +66,7 @@ func _ready() -> void:
 	player.main = self
 	add_child(player)
 	add_child(effects)
+	Game.life.tile_changed.connect(_clear_coins)
 	add_child(hud)
 	_camera.fov = 58.0
 	_camera.near = 0.25
@@ -740,7 +741,14 @@ func open_build() -> void:
 			Game.play("buy"))
 
 
+func _is_bathing(tile: int) -> bool:
+	return Game.life.thing(tile).get("k", "") == "bath" and pets.any(func(p: Puddling) -> bool: return p.uses_pool_at(Game.life.place_of(tile)))
+
+
 func _start_moving(tile: int) -> void:
+	if _is_bathing(tile):
+		hud.toast("Somebody is in there. Later!")
+		return
 	mode = Mode.MOVE
 	_moved_from = tile
 	_moved_kind = Game.life.thing(tile).k
@@ -767,10 +775,15 @@ func _move_building() -> void:
 	if not fits:
 		Game.play("cancel")
 		return
+	if _is_bathing(_moved_from):
+		Game.play("cancel")
+		hud.toast("Somebody is still in there.")
+		return
 	isle.stop_moving()
 	life.move_thing(_moved_from, tile)
 	for pet in pets:
 		pet.forget_tile(_moved_from)
+		pet.find_pool()
 		if pet.position.distance_to(life.place_of(tile)) < 1.5:
 			pet.position = isle.push_out(pet.position, 0.22)
 	mode = Mode.PLAY
@@ -1131,9 +1144,22 @@ func kick_ball(speed: Vector3) -> void:
 
 
 func _add_coin() -> void:
-	var at := area.free_point()
-	at.y = area.height_at(at) + 0.35
-	_coins.append(add_mesh(self, "coin", at))
+	_coins.append(add_mesh(self, "coin"))
+	_place_coin(_coins[-1])
+
+
+func _place_coin(coin: Node3D) -> void:
+	coin.position = area.coin_point()
+	coin.position.y = area.height_at(coin.position) + 0.35
+
+
+## Coins get out of the way of what is built, grows or is put there.
+func _clear_coins(tile: int) -> void:
+	if area is not IsleArea or Game.life.thing(tile).is_empty():
+		return
+	for coin in _coins:
+		if Game.life.tile_at(coin.position) == tile:
+			_place_coin(coin)
 
 
 func _collect() -> void:

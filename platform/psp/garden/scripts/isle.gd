@@ -341,11 +341,20 @@ func _turn_of(tile: int, kind: String) -> float:
 #region Walking
 
 
-func push_out(p: Vector3, radius: float) -> Vector3:
+func step_at(p: Vector3) -> float:
+	var tile := life.tile_at(p)
+	if tile < 0 or life.thing(tile).get("k", "") != "bath":
+		return 0.0
+	var center := life.place_of(tile)
+	var distance := Vector2(p.x - center.x, p.z - center.z).length()
+	return 0.42 * smoothstep(0.34, 0.1, absf(distance - 0.92))
+
+
+func push_out(p: Vector3, radius: float, wades := false) -> Vector3:
 	var tile := life.tile_at(p)
 	if tile >= 0:
 		var data := life.thing(tile)
-		if not data.is_empty() and SOLID.has(data.k):
+		if not data.is_empty() and SOLID.has(data.k) and not (wades and data.k == "bath"):
 			var center := life.place_of(tile)
 			var reach: float = SOLID[data.k] + radius
 			var dx := p.x - center.x
@@ -362,6 +371,18 @@ func push_out(p: Vector3, radius: float) -> Vector3:
 		var up := Vector3(height_at(p + Vector3(0.5, 0, 0)) - height_at(p - Vector3(0.5, 0, 0)), 0, height_at(p + Vector3(0, 0, 0.5)) - height_at(p - Vector3(0, 0, 0.5)))
 		p += up.normalized() * 0.15 if up.length_squared() > 0.0001 else -Vector3(p.x, 0, p.z).normalized() * 0.3
 	return p
+
+
+## On empty land only, not even in a bush.
+func coin_point() -> Vector3:
+	var tiles := life.empty_tiles()
+	for attempt in 12:
+		if tiles.is_empty():
+			break
+		var p := life.place_of(tiles[randi() % tiles.size()]) + Vector3(randf() - 0.5, 0, randf() - 0.5)
+		if height_at(p) > 0.0:
+			return p
+	return free_point()
 
 
 func free_point(_reach := 0.9) -> Vector3:

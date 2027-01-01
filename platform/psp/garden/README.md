@@ -105,6 +105,9 @@ the areas you have not seen yet, file by file during about the first minute of p
 
 The pools and glossy things mirror the area, with one `ReflectionProbe` each that takes its picture once.
 
+**Eggs:** a couple of adults in a fairly good mood has an egg about every three days (a day takes four minutes), as long as there
+are fewer than nine creatures. When there is no room, they say so.
+
 **Moving buildings:** Select in front of a building or statue picks it up. A see-through preview follows, red where there is no
 room. X puts it down, O cancels. The building stays in its old place until then, so nothing is lost if the game ends meanwhile.
 

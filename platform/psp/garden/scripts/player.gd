@@ -58,7 +58,7 @@ func move(input: Vector2, camera_yaw: float, delta: float) -> void:
 	if speed > 0.05:
 		_yaw = lerp_angle(_yaw, atan2(way.x, way.z), minf(delta * 11.0, 1.0))
 		rotation.y = _yaw
-		position = area.push_out(position + way * delta * SPEED * (0.55 if in_water else 1.0), 0.28)
+		position = area.push_out(position + way * delta * SPEED * (0.55 if in_water else 1.0), 0.28, true)
 	var ground := area.height_at(position)
 	var pad_way := position - area.pad
 	if pad_way.x * pad_way.x + pad_way.z * pad_way.z < 1.5:
@@ -68,6 +68,7 @@ func move(input: Vector2, camera_yaw: float, delta: float) -> void:
 	in_water = pool >= 0
 	if in_water:
 		ground = maxf(ground, area.water_level(pool) - 0.62) + sin(_clock * 2.5) * 0.025
+	ground += area.step_at(position)
 	if in_water != was_wet:
 		Game.play("splash", 1.0, -5.0)
 		main.effects.emit("drop", position + Vector3.UP * 0.4, 6, 0.3, Vector3.UP * 1.5, 0.6, 0.12)

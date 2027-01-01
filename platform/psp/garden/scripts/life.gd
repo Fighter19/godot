@@ -116,7 +116,7 @@ func new_person(index: int, parents: Array = []) -> Dictionary:
 		"bond": 0.0, "size": 0.8, "ring": "", "hat": "", "slides": 0,
 		"id": "p%d" % next_id, "age": 0.0, "stage": 0, "genes": {}, "company": 60.0, "stress": 10.0, "gloom": 0.0, "scare": 0.0, "rut": 0.0, "habit": "",
 		"role": "", "senior": "", "hobby": "", "skills": {}, "talent": [], "goal": GOALS.keys().pick_random(), "reached": false, "fear": FEARS.keys().pick_random(),
-		"minds": [], "root": 0.0, "warm": 0.0, "harsh": 0.0, "praise": 0.0, "likes": "", "bonds": {}, "crush": "", "partner": "", "diet": {}, "taste": FOOD_LAND.keys().pick_random(), "raised": 0, "made": 0, "taught": 0,
+		"minds": [], "root": 0.0, "warm": 0.0, "harsh": 0.0, "praise": 0.0, "likes": "", "bonds": {}, "crush": "", "partner": "", "nest": 0.0, "told_full": false, "diet": {}, "taste": FOOD_LAND.keys().pick_random(), "raised": 0, "made": 0, "taught": 0,
 		"feats": [], "spark": "", "offer": {}, "asked": -1.0, "news": "", "grief": 0.0, "grief_for": "", "wait": 0.0, "courage": false,
 	}
 	next_id += 1
@@ -1107,6 +1107,28 @@ func _new_egg(parents: Array) -> void:
 	came.emit(p)
 
 
+## Whether a couple is able to have an egg, apart from the room in the village.
+func can_nest(p: Dictionary, o: Dictionary) -> bool:
+	return p.stage == 2 and o.stage == 2 and p.mood + o.mood > 80.0
+
+
+## Happy couples get an egg every two to four days. A hut of their own makes it quicker.
+func _nest(p: Dictionary, o: Dictionary) -> void:
+	if not can_nest(p, o):
+		return
+	p.nest = minf(p.nest + randf_range(0.25, 0.45) + (0.1 if has_building("hut") else 0.0), 1.0)
+	if p.nest < 1.0:
+		return
+	if people.size() >= MAX_PEOPLE:
+		if not p.told_full:
+			p.told_full = true
+			happened.emit("%s and %s wish for an egg, but the village is full." % [p.name, o.name], true)
+		return
+	p.nest = 0.0
+	p.told_full = false
+	_new_egg([p, o])
+
+
 ## Once a day, from the game's clock.
 func new_day() -> void:
 	for p in people.duplicate():
@@ -1116,8 +1138,8 @@ func new_day() -> void:
 			_find_role(p)
 		_make_offer(p)
 		var partner := find(p.partner) if p.partner else {}
-		if not partner.is_empty() and p.id < partner.id and p.age < STAGE_DAYS[3] and randf() < 0.14:
-			_new_egg([p, partner])
+		if not partner.is_empty() and p.id < partner.id:
+			_nest(p, partner)
 
 
 #endregion

@@ -276,6 +276,17 @@ func _live_village() -> void:
 			go(isle.beside(_tile, position) if _tile >= 0 else area.free_point(), _begin)
 
 
+func uses_pool_at(at: Vector3) -> bool:
+	var spot := _jump_to if state == State.JUMP else position
+	return pool >= 0 and Vector2(spot.x - at.x, spot.z - at.z).length() < 1.0
+
+
+## After pools were added or taken away: the numbers of the others may have changed.
+func find_pool() -> void:
+	if pool >= 0:
+		pool = area.pool_at(_jump_to if state == State.JUMP else position)
+
+
 ## What they were on their way to, or busy with, is gone.
 func forget_tile(tile: int) -> void:
 	if _tile == tile and state in [State.WALK, State.DO]:

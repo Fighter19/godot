@@ -73,6 +73,11 @@ func height_at(p: Vector3) -> float:
 	return lerpf(top, bottom, f.y)
 
 
+## How much higher than the ground one has to step here, for the walls of baths.
+func step_at(_p: Vector3) -> float:
+	return 0.0
+
+
 ## The index of the pool at a place, or -1.
 func pool_at(p: Vector3) -> int:
 	for i in range(0, pools.size(), 6):
@@ -107,8 +112,17 @@ func free_point(reach := 0.9) -> Vector3:
 	return spawn
 
 
-## Keeps a walker inside of the area and out of obstacles.
-func push_out(p: Vector3, radius: float) -> Vector3:
+## Where a coin can lie: with enough room around it to be seen and reached.
+func coin_point() -> Vector3:
+	for attempt in 12:
+		var p := free_point()
+		if push_out(p, 0.6).is_equal_approx(p):
+			return p
+	return free_point()
+
+
+## Keeps a walker inside of the area and out of obstacles. Who wades may climb into baths.
+func push_out(p: Vector3, radius: float, _wades := false) -> Vector3:
 	var q := Vector2(p.x, p.z)
 	for i in range(0, blockers.size(), 3):
 		var center := Vector2(blockers[i], blockers[i + 1])
