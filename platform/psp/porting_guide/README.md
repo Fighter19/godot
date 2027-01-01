@@ -10,6 +10,7 @@ traps. It is written for someone who has a clean copy of Godot and not this bran
 | [PLATFORM_CODE.md](PLATFORM_CODE.md) | The difficult parts of `platform/psp`, with their headers, build profiles and scripts, as code |
 | [tests/](tests/README.md) | Nine tests that compare a PC with the PSP, with projects and a script that runs them |
 | [images/](images) | What the tests should look like |
+| [Godot_PSP_Porting_Guide.pdf](Godot_PSP_Porting_Guide.pdf) | All of these texts and pictures in one file, for reading. Copy code from the Markdown files |
 
 Both code files were made from the real sources by a script, so nothing was typed again. The code is under Godot's MIT licence.
 
