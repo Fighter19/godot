@@ -138,6 +138,9 @@ private:
 	uint32_t last_batches = 0;
 	uint32_t last_vertices = 0;
 	uint64_t wait_usec = 0;
+	uint64_t ge_wait_usec = 0;
+	uint64_t cpu_usec = 0;
+	uint64_t last_wait_end = 0;
 
 #ifndef _3D_DISABLED
 	void *depth_buffer = nullptr;
@@ -206,6 +209,9 @@ public:
 	uint32_t get_batches_drawn() const { return last_batches; }
 	uint32_t get_vertices_drawn() const { return last_vertices; }
 	uint64_t get_wait_usec() const { return wait_usec; }
+	// Of the last frame: how long the CPU worked, and how long it then waited for the GE.
+	uint64_t get_cpu_usec() const { return cpu_usec; }
+	uint64_t get_ge_wait_usec() const { return ge_wait_usec; }
 
 	static _FORCE_INLINE_ uint32_t pack_color(const Color &p_color) {
 		// Float only: there is no double precision FPU, and Color::to_abgr32() rounds in double.

@@ -25,6 +25,11 @@ var _sun: DirectionalLight3D
 var _environment: Environment
 var _sky: StandardMaterial3D
 var _light_timer := 0.0
+var _moving := -1 # The tile of a building that is about to be moved.
+var _ghost: Node3D
+var _ghost_tile := -1
+var _ghost_fits := true
+var _forbidden := StandardMaterial3D.new()
 
 
 func _ready() -> void:
@@ -203,7 +208,7 @@ func _show_thing(tile: int) -> void:
 	if not node:
 		node = Garden.add_mesh(self, look, place(tile))
 		node.set_meta("look", look)
-		node.rotation.y = (tile * 37 % 7 - 3) * (0.5 if kind in ["plant", "stuff"] else 0.08)
+		node.rotation.y = _turn_of(tile, kind)
 		_nodes[tile] = node
 		if kind == "plant":
 			Garden.add_mesh(node, "fruit_%d" % life.land[tile])
@@ -221,7 +226,7 @@ func clear_view(camera: Vector3, focus: Vector3, delta: float) -> void:
 	for tile: int in _nodes:
 		var node: Node3D = _nodes[tile]
 		var kind: String = life.thing(tile).get("k", "")
-		if TALL.has(kind):
+		if TALL.has(kind) and tile != _moving:
 			var way := focus - camera
 			way.y = 0.0
 			var to := node.position - camera
@@ -273,6 +278,63 @@ func beside(tile: int, from: Vector3) -> Vector3:
 	if data.k in ["piano", "studio", "telescope", "kitchen", "workshop", "bench"]:
 		away = Vector3.BACK
 	return push_out(at + away.normalized() * (SOLID.get(data.k, 0.4) + 0.35), 0.22)
+
+
+## The building stays where it is, half gone, until it is put down. So nothing is lost if the game ends meanwhile.
+func start_moving(tile: int) -> void:
+	_moving = tile
+	_ghost_tile = -1
+	_ghost = _nodes[tile].duplicate()
+	add_child(_ghost)
+	_forbidden.albedo_color = Color(1.0, 0.2, 0.15, 0.55)
+	_forbidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_forbidden.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_set_transparency(_nodes[tile], 0.75)
+	_set_transparency(_ghost, 0.4)
+
+
+## Shows the preview on a tile. Red, if the building can't stand there.
+func move_ghost(tile: int) -> void:
+	var fits := life.is_free(tile) or tile == _moving
+	if tile == _ghost_tile and fits == _ghost_fits:
+		return
+	_ghost.visible = tile >= 0
+	if tile >= 0:
+		_ghost.position = place(tile)
+		_ghost.position.y = maxf(_ghost.position.y, 0.05) + 0.02
+		_ghost.rotation.y = _turn_of(tile, "")
+	if fits != _ghost_fits or _ghost_tile < 0:
+		_tint(_ghost, null if fits else _forbidden)
+	_ghost_tile = tile
+	_ghost_fits = fits
+
+
+func stop_moving() -> void:
+	if _nodes.has(_moving):
+		_set_transparency(_nodes[_moving], 0.0)
+	_moving = -1
+	_ghost.queue_free()
+	_ghost = null
+	_ghost_fits = true
+
+
+func _set_transparency(node: Node3D, amount: float) -> void:
+	(node as MeshInstance3D).transparency = amount
+	for child: Node3D in node.get_children():
+		_set_transparency(child, amount)
+
+
+func _tint(node: Node3D, material: Material) -> void:
+	# Parts of statues have a material of their own.
+	if not node.has_meta("material"):
+		node.set_meta("material", (node as MeshInstance3D).material_override)
+	(node as MeshInstance3D).material_override = material if material else node.get_meta("material")
+	for child: Node3D in node.get_children():
+		_tint(child, material)
+
+
+func _turn_of(tile: int, kind: String) -> float:
+	return (tile * 37 % 7 - 3) * (0.5 if kind in ["plant", "stuff"] else 0.08)
 
 
 #endregion

@@ -35,6 +35,7 @@ const ITEMS := {
 	"pearl": { "name": "Pearl", "icon": 31, "note": "Gives the courage to tell somebody." },
 }
 
+var reflections := true
 var coins := 25
 var bag := { "berry": 3, "float_ring": 1 }
 var life := VillageLife.new()
@@ -152,7 +153,7 @@ func buy(item: String) -> bool:
 func save_game() -> void:
 	var file := FileAccess.open(SAVE_PATH + ".new", FileAccess.WRITE)
 	if file:
-		var complete := file.store_string(JSON.stringify({ "version": 2, "coins": coins, "bag": bag, "pets": pets, "area": area, "village": life.to_data(),
+		var complete := file.store_string(JSON.stringify({ "version": 2, "reflections": reflections, "coins": coins, "bag": bag, "pets": pets, "area": area, "village": life.to_data(),
 			"farewells": farewells, "played": Time.get_unix_time_from_system() }))
 		file.flush()
 		complete = complete and file.get_error() == OK
@@ -176,6 +177,7 @@ func load_game() -> bool:
 	if data is not Dictionary or data.get("pets", []).is_empty():
 		return false
 	coins = int(data.coins)
+	reflections = data.get("reflections", true)
 	bag.clear()
 	for item: String in data.bag:
 		if ITEMS.has(item):

@@ -642,20 +642,19 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 	}
 	const bool split = !surface.clusters.is_empty();
 	{
-		// Most things are small and not at the edge. A sphere around them tells, without calculating the matrix below.
+		// Most things are small and not at the edge. A box around them tells, without calculating the matrix below.
 		const Vector3 half = p_draw.aabb->size * 0.5f;
 		const Vector3 center = p_transform.xform(p_draw.aabb->position + half);
-		const Basis &b = p_transform.basis;
-		// At least as long as what the basis makes of any direction.
-		float scale_squared = 0.0f;
+		float reach[3];
 		for (int row = 0; row < 3; row++) {
-			scale_squared += b.rows[row].length_squared();
+			const Vector3 &r = p_transform.basis.rows[row];
+			reach[row] = Math::abs(r.x) * half.x + Math::abs(r.y) * half.y + Math::abs(r.z) * half.z;
 		}
-		const float radius_squared = half.length_squared() * scale_squared;
 		bool inside = true;
-		for (const float *p : split ? inside_screen : inside_guard) {
-			const float distance = p[0] * center.x + p[1] * center.y + p[2] * center.z + p[3];
-			if (distance < 0.0f || distance * distance < radius_squared) {
+		for (int i = 0; i < 5; i++) {
+			const float *p = inside_guard[i];
+			const float *r = inside_guard_reach[i];
+			if (p[0] * center.x + p[1] * center.y + p[2] * center.z + p[3] < r[0] * reach[0] + r[1] * reach[1] + r[2] * reach[2]) {
 				inside = false;
 				break;
 			}
@@ -665,19 +664,19 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 		}
 	}
 	// From the mesh to clip space.
-	const Transform3D model_view = view * p_transform;
 	float m[4][4];
 	for (int row = 0; row < 4; row++) {
-		for (int i = 0; i < 4; i++) {
-			m[row][i] = i == 3 ? projection.columns[3][row] : 0.0f;
-			for (int k = 0; k < 3; k++) {
-				m[row][i] += projection.columns[k][row] * (i == 3 ? model_view.origin[k] : model_view.basis.rows[k][i]);
-			}
+		const float *v = view_projection[row];
+		for (int i = 0; i < 3; i++) {
+			m[row][i] = v[0] * p_transform.basis.rows[0][i] + v[1] * p_transform.basis.rows[1][i] + v[2] * p_transform.basis.rows[2][i];
 		}
+		m[row][3] = v[0] * p_transform.origin.x + v[1] * p_transform.origin.y + v[2] * p_transform.origin.z + v[3];
 	}
 	static constexpr int PLANES = 5;
-	float planes[PLANES][4]; // Positive inside.
+	float planes[PLANES][4]; // Positive inside of what the GE can draw.
 	float screen[PLANES][4]; // The same for what is visible.
+	float planes_reach[PLANES][3]; // How far a box of size 1 reaches towards each.
+	float screen_reach[PLANES][3];
 	for (int i = 0; i < 4; i++) {
 		planes[0][i] = screen[0][i] = m[3][i] + m[2][i];
 		planes[1][i] = m[3][i] * guard_x + m[0][i];
@@ -689,27 +688,36 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 		screen[3][i] = m[3][i] + m[1][i];
 		screen[4][i] = m[3][i] - m[1][i];
 	}
-	// 1: completely inside, -1: completely outside, 0: neither.
-	const auto test = [](const float(&p_planes)[PLANES][4], const Vector3 &p_center, const Vector3 &p_half) {
-		int result = 1;
-		for (const float *p : p_planes) {
-			const float distance = p[0] * p_center.x + p[1] * p_center.y + p[2] * p_center.z + p[3];
-			const float radius = Math::abs(p[0]) * p_half.x + Math::abs(p[1]) * p_half.y + Math::abs(p[2]) * p_half.z;
-			if (distance < -radius) {
+	for (int i = 0; i < PLANES; i++) {
+		for (int k = 0; k < 3; k++) {
+			planes_reach[i][k] = Math::abs(planes[i][k]);
+			screen_reach[i][k] = Math::abs(screen[i][k]);
+		}
+	}
+	// 1: can be drawn as it is, -1: not on the screen, 0: has to be looked at.
+	const auto test = [&](const Vector3 &p_center, const Vector3 &p_half) {
+		for (int i = 0; i < PLANES; i++) {
+			const float *p = screen[i];
+			const float *r = screen_reach[i];
+			if (p[0] * p_center.x + p[1] * p_center.y + p[2] * p_center.z + p[3] < -(r[0] * p_half.x + r[1] * p_half.y + r[2] * p_half.z)) {
 				return -1;
 			}
-			if (distance < radius) {
-				result = 0;
+		}
+		for (int i = 0; i < PLANES; i++) {
+			const float *p = planes[i];
+			const float *r = planes_reach[i];
+			if (p[0] * p_center.x + p[1] * p_center.y + p[2] * p_center.z + p[3] < r[0] * p_half.x + r[1] * p_half.y + r[2] * p_half.z) {
+				return 0;
 			}
 		}
-		return result;
+		return 1;
 	};
 	const uint32_t count = surface.indices ? surface.index_count : surface.vertex_count;
 	MeshStoragePSP::Cluster whole;
 	whole.half = p_draw.aabb->size * 0.5f;
 	whole.center = p_draw.aabb->position + whole.half;
 	whole.count = count - count % 3;
-	if (test(split ? screen : planes, whole.center, whole.half) == 1) {
+	if (test(whole.center, whole.half) == 1) {
 		return false;
 	}
 
@@ -753,10 +761,11 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 	for (uint32_t c = 0; c < cluster_count; c++) {
 		const MeshStoragePSP::Cluster &cluster = split ? surface.clusters[c] : whole;
 		if (split) {
-			if (test(screen, cluster.center, cluster.half) == -1) {
+			const int result = test(cluster.center, cluster.half);
+			if (result == -1) {
 				continue;
 			}
-			if (test(planes, cluster.center, cluster.half) == 1) {
+			if (result == 1) {
 				add_run(cluster.start, cluster.count);
 				continue;
 			}
@@ -1091,22 +1100,19 @@ void SceneRendererPSP::_render(const Scenario *p_scenario, Size2i p_size) {
 				rows[row] += projection.columns[k][row] * (i == 3 ? view.origin[k] : view.basis.rows[k][i]);
 			}
 		}
-		inside_screen[0][i] = inside_guard[0][i] = rows[3] + rows[2];
+		for (int row = 0; row < 4; row++) {
+			view_projection[row][i] = rows[row];
+		}
+		inside_guard[0][i] = rows[3] + rows[2];
 		for (int axis = 0; axis < 2; axis++) {
 			const float guard = rows[3] * (axis ? guard_y : guard_x);
-			inside_screen[1 + axis * 2][i] = rows[3] + rows[axis];
-			inside_screen[2 + axis * 2][i] = rows[3] - rows[axis];
 			inside_guard[1 + axis * 2][i] = guard + rows[axis];
 			inside_guard[2 + axis * 2][i] = guard - rows[axis];
 		}
 	}
-	for (float(*list)[4] : { inside_screen, inside_guard }) {
-		for (int i = 0; i < 5; i++) {
-			float *p = list[i];
-			const float scale = 1.0f / MAX(Math::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), 1e-9f);
-			for (int k = 0; k < 4; k++) {
-				p[k] *= scale;
-			}
+	for (int i = 0; i < 5; i++) {
+		for (int k = 0; k < 3; k++) {
+			inside_guard_reach[i][k] = Math::abs(inside_guard[i][k]);
 		}
 	}
 	const Vector<Plane> planes = projection.get_projection_planes(camera->transform);

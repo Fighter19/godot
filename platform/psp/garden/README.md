@@ -105,6 +105,12 @@ the areas you have not seen yet, file by file during about the first minute of p
 
 The pools and glossy things mirror the area, with one `ReflectionProbe` each that takes its picture once.
 
+**Moving buildings:** Select in front of a building or statue picks it up. A see-through preview follows, red where there is no
+room. X puts it down, O cancels. The building stays in its old place until then, so nothing is lost if the game ends meanwhile.
+
+**Start** opens a menu with the help, a switch for reflections, and a speed display: pictures per second, how long the CPU works on
+each, and how long it then still waits for the graphics chip. If the last number is near 0, only less work for the CPU helps.
+
 The game saves by itself: every two minutes of play, when a trip starts, after buying something, when somebody reaches a new
 swimming level, and when it is left through the HOME menu. Not when the console goes to sleep, as the game simply continues afterwards. The file is
 `userdata/garden.json` in the game's folder. The one before stays as `garden.json.old`, and is used if the new one is broken.

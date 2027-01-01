@@ -276,6 +276,13 @@ func _live_village() -> void:
 			go(isle.beside(_tile, position) if _tile >= 0 else area.free_point(), _begin)
 
 
+## What they were on their way to, or busy with, is gone.
+func forget_tile(tile: int) -> void:
+	if _tile == tile and state in [State.WALK, State.DO]:
+		rest(0.5)
+		_tile = -1
+
+
 func wait_for(_other: Puddling) -> void:
 	if state in [State.IDLE, State.SIT, State.WALK]:
 		rest(5.0)

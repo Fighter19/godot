@@ -258,6 +258,25 @@ func has_building(kind: String) -> bool:
 	return not tiles_with(kind).is_empty()
 
 
+## Whether the player may carry what is there somewhere else.
+func can_move(tile: int) -> bool:
+	var kind: String = thing(tile).get("k", "")
+	return BUILDINGS.has(kind) or kind in ["site", "statue"]
+
+
+func is_free(tile: int) -> bool:
+	return tile >= 0 and land[tile] != 0 and thing(tile).is_empty() and not is_reserved(tile)
+
+
+func move_thing(from: int, to: int) -> bool:
+	if not can_move(from) or not is_free(to):
+		return false
+	var data := thing(from)
+	set_thing(from, {})
+	set_thing(to, data)
+	return true
+
+
 ## Tile 97 and its neighbours are for the teleporter.
 func is_reserved(tile: int) -> bool:
 	return tile_at(PAD) == tile

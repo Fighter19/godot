@@ -176,9 +176,9 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	Projection projection;
 	Transform3D view;
 	float guard_x = 1.0f; // How far vertices may be outside of the screen, in half screens.
-	// In world space, positive inside and with a normal of length 1. What is inside of them needs no clipping.
-	float inside_screen[5][4] = {};
-	float inside_guard[5][4] = {};
+	float view_projection[4][4] = {}; // Rows.
+	float inside_guard[5][4] = {}; // In world space, positive where the GE can draw. What is inside needs no clipping.
+	float inside_guard_reach[5][3] = {}; // How far a box of size 1 reaches towards each.
 	float guard_y = 1.0f;
 
 	// What the GE has.

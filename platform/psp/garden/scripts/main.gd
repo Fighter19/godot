@@ -2,7 +2,7 @@ class_name Garden
 extends Node3D
 ## Runs the game: areas, camera, what the buttons do, and the trips between areas.
 
-enum Mode { PLAY, MENU, TRAVEL, GUN }
+enum Mode { PLAY, MENU, TRAVEL, GUN, MOVE }
 
 const MIN_CHARGE := 1.6 # Seconds a trip takes, even if everything is in memory already.
 const COINS := 6
@@ -26,6 +26,8 @@ var _camera := Camera3D.new()
 var _camera_reach := 1.0 # Of the usual distance.
 var _preloader: GardenLoader
 var _preload_next: Array[String] = ["park", "meadow", "shop", "night", "isle"]
+var _moved_from := -1 # A tile.
+var _moved_kind := ""
 var _preload_timer := 3.0 # Seconds.
 var _camera_yaw := 0.0
 var _camera_at := Vector3.ZERO
@@ -281,6 +283,7 @@ func _enter(scene: PackedScene, on_pad: bool) -> void:
 		add_mesh(_gun, "watergun", Vector3(0, 0.8, 0))
 		_gun_yaw = PI
 		_gun.rotation.y = PI
+	_show_reflections()
 	_follow(1.0, true)
 	Game.play_music(area.music)
 
@@ -331,7 +334,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if not area:
 		return
-	if mode == Mode.PLAY:
+	if mode == Mode.PLAY or mode == Mode.MOVE:
 		_play(delta)
 		_preload(delta)
 	elif mode == Mode.MENU:
@@ -381,7 +384,7 @@ func _live(delta: float) -> void:
 
 func _play(delta: float) -> void:
 	_live(delta)
-	if mode != Mode.PLAY:
+	if mode != Mode.PLAY and mode != Mode.MOVE:
 		return
 	var input := Vector2.ZERO
 	if not player.riding:
@@ -393,6 +396,9 @@ func _play(delta: float) -> void:
 		# Slowly gets behind the player.
 		_camera_yaw -= input.x * delta * 0.7
 	_collect()
+	if mode == Mode.MOVE:
+		_move_building()
+		return
 	if player.riding:
 		hud.hint = ""
 		return
@@ -404,10 +410,12 @@ func _play(delta: float) -> void:
 	elif Input.is_action_just_pressed("bag"):
 		open_bag()
 	elif Input.is_action_just_pressed("build"):
-		if area is IsleArea:
-			open_build()
-		else:
+		if area is not IsleArea:
 			hud.toast("Only the island can be built on.")
+		elif Game.life.can_move(_tile_ahead()):
+			_start_moving(_tile_ahead())
+		else:
+			open_build()
 	elif Input.is_action_just_pressed("status"):
 		var near := nearest_pet() if not player.held else player.held
 		if near and near.state != Puddling.State.EGG:
@@ -415,7 +423,7 @@ func _play(delta: float) -> void:
 		else:
 			open_status()
 	elif Input.is_action_just_pressed("help"):
-		open_help()
+		open_start()
 
 
 #region Actions
@@ -473,7 +481,10 @@ func hint() -> String:
 		if pet.data.stage < 2:
 			return "X: Pick up %s   O: Stroke   Triangle: Talk" % pet.data.name
 		return "X: Talk to %s   O: Stroke" % pet.data.name
-	return _tile_hint()
+	var text := _tile_hint()
+	if area is IsleArea and Game.life.can_move(_tile_ahead()):
+		text += ("   " if text else "") + "Select: Move"
+	return text
 
 
 func act() -> void:
@@ -727,6 +738,44 @@ func open_build() -> void:
 			Game.play("levelup")
 		else:
 			Game.play("buy"))
+
+
+func _start_moving(tile: int) -> void:
+	mode = Mode.MOVE
+	_moved_from = tile
+	_moved_kind = Game.life.thing(tile).k
+	(area as IsleArea).start_moving(tile)
+	Game.play("select")
+
+
+## The player carries a see-through preview around. X puts the building there.
+func _move_building() -> void:
+	var life := Game.life
+	var isle: IsleArea = area
+	var tile := _tile_ahead()
+	var changed: bool = life.thing(_moved_from).get("k", "") != _moved_kind # A building site was finished, for example.
+	if changed or Input.is_action_just_pressed("stroke") or Input.is_action_just_pressed("build") or (Input.is_action_just_pressed("act") and tile == _moved_from):
+		isle.stop_moving()
+		mode = Mode.PLAY
+		Game.play("cancel")
+		return
+	isle.move_ghost(tile)
+	var fits := life.is_free(tile)
+	hud.hint = "X: Put it here   O: Cancel" if fits or tile == _moved_from else "No room here   O: Cancel"
+	if not Input.is_action_just_pressed("act"):
+		return
+	if not fits:
+		Game.play("cancel")
+		return
+	isle.stop_moving()
+	life.move_thing(_moved_from, tile)
+	for pet in pets:
+		pet.forget_tile(_moved_from)
+		if pet.position.distance_to(life.place_of(tile)) < 1.5:
+			pet.position = isle.push_out(pet.position, 0.22)
+	mode = Mode.PLAY
+	effects.emit("sparkle", isle.place(tile) + Vector3.UP * 0.6, 12, 0.6, Vector3.UP, 1.0, 0.25)
+	Game.play("buy")
 
 
 ## Somebody for a chat, preferably a friend, who has time.
@@ -1023,13 +1072,37 @@ func open_status() -> void:
 	hud.open_status(Game.pets, Game.pets.find(pet.data) if pet else 0, func(_index: int) -> void: mode = Mode.PLAY)
 
 
+func open_start() -> void:
+	hud.selected = 0
+	_open("Puddling Garden", [
+		{ "id": "help", "text": "How to play" },
+		{ "id": "reflections", "text": "Reflections", "right": "on" if Game.reflections else "off", "note": "Water mirrors the area. Costs some speed." },
+		{ "id": "speed", "text": "Speed display", "right": "on" if hud.show_speed else "off", "note": "How long the console works on each picture." },
+	], _choose_start)
+
+
+func _choose_start(entry: Dictionary) -> void:
+	match entry.id:
+		"help": open_help()
+		"reflections":
+			Game.reflections = not Game.reflections
+			_show_reflections()
+			Game.save_game()
+		"speed": hud.show_speed = not hud.show_speed
+
+
+func _show_reflections() -> void:
+	if area.has_node("Reflections"):
+		area.get_node("Reflections").visible = Game.reflections
+
+
 func open_help() -> void:
 	mode = Mode.MENU
 	hud.hint = ""
 	hud.open_text("How to play", [
 		"D-pad or nub: walk     L / R: turn the camera",
 		"X: talk, pick up, use     O: stroke     Square: bag",
-		"Triangle: talk, or look at everybody     Select: build",
+		"Triangle: talk, or look at everybody     Select: build, move",
 		"What they eat decides which land they raise.",
 		"Ask how they are, give gifts, trade up from a pebble.",
 		"Play the piano with somebody, and see what happens.",

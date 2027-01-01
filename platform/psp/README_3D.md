@@ -47,7 +47,7 @@ lavapipe is enough.
   each is an object of its own. A MultiMesh of billboards is faster for many small things, see [`fx.gd`](garden/scripts/fx.gd).
 - **Mipmaps** are not used, so detailed textures flicker far away. Fog and soft textures hide it.
 - **Large triangles near the camera** are cut by the CPU, as the GE drops any triangle with a corner too far outside of
-  the screen. Surfaces of more than 128 triangles are divided into groups of 64 when they load: groups out of view are
+  the screen. Surfaces of 64 triangles or more are divided into groups of 32 when they load: groups out of view are
   skipped, and only those at the edge are cut. One large mesh for a level is fine.
 - **Reading a mesh back** (`surface_get_arrays()`) returns nothing on the console for surfaces with more
   than 64 vertices. They only stay in memory in the GE's format. Use `ArrayMesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE`
@@ -72,6 +72,12 @@ material shows of it depends on `metallic`, `roughness` and `metallic_specular`,
 - **Without a probe**, metal is black, as on a PC without a sky.
 - Only the smallest probe around the middle of an object is used, they are not blended. There are no screen space or planar reflections,
   and highlights of lights are not drawn.
+
+## Measuring
+
+`Engine.get_singleton("PSP")` exists on the console only (check with `Engine.has_singleton("PSP")`). `get_cpu_usec()` is how long the
+CPU worked on the last frame, `get_ge_wait_usec()` how long it then waited for the GE. Measure on a real console: PPSSPP does not
+imitate the speed of the GE or of the memory, and reports almost no waiting.
 
 ## Loading
 

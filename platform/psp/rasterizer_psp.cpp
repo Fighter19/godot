@@ -169,7 +169,7 @@ void MeshStoragePSP::_set_dirty(RID p_mesh) {
 	}
 }
 
-static constexpr int CLUSTER_INDICES = 64 * 3;
+static constexpr int CLUSTER_INDICES = 32 * 3;
 
 // Puts triangles that are close to each other together, along a Z-order curve.
 void MeshStoragePSP::_sort_triangles(const PackedVector3Array &p_vertices, PackedInt32Array &r_indices) {

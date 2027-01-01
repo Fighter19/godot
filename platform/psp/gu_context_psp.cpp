@@ -139,6 +139,7 @@ void GuContext::_wait_and_present() {
 		// Only wait for a vblank if this frame has not already missed one: frames that take
 		// 17 ms should not turn into frames of 33 ms.
 		const bool late = sceDisplayGetVcount() - finish_vcount > 1;
+		ge_wait_usec = sceKernelGetSystemTimeWide() - start;
 		if (vsync && !late) {
 			sceDisplayWaitVblankStart();
 		}
@@ -147,7 +148,10 @@ void GuContext::_wait_and_present() {
 		finish_vcount = sceDisplayGetVcount();
 		back ^= 1;
 	}
-	wait_usec = sceKernelGetSystemTimeWide() - start;
+	const uint64_t end = sceKernelGetSystemTimeWide();
+	wait_usec = end - start;
+	cpu_usec = start - last_wait_end;
+	last_wait_end = end;
 
 	// The GE is idle: nothing freed so far is in use.
 	_release_pending();

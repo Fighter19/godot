@@ -31,6 +31,7 @@
 #include "display_server_psp.h"
 #include "file_access_psp.h"
 #include "os_psp.h"
+#include "system_psp.h"
 
 #include "main/main.h"
 
@@ -173,6 +174,7 @@ int main(int argc, char *argv[]) {
 		OS_PSP os;
 		Error err = Main::setup(executable, arg_count, args);
 		if (err == OK) {
+			SystemPSP::create();
 			if (Main::start() == EXIT_SUCCESS) {
 				starting = false;
 				os.run();

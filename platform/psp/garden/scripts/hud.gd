@@ -53,6 +53,14 @@ var _whisperer := {}
 var _whisper_time := 0.0
 var _done := Callable()
 var _repeat := 0.0
+var show_speed := false:
+	set(value):
+		show_speed = value
+		_speed = ""
+		_page.queue_redraw()
+var _speed := ""
+var _speed_sum := Vector3.ZERO # Milliseconds of CPU, waiting for the GE, and frames.
+var _speed_time := 0.0
 
 
 func _init() -> void:
@@ -161,7 +169,24 @@ func _close(index: int) -> void:
 	done.call(index)
 
 
+## Averages of a second, as drawing this takes time itself.
+func _measure(delta: float) -> void:
+	_speed_time += delta
+	_speed_sum.z += 1.0
+	if Engine.has_singleton("PSP"):
+		var console := Engine.get_singleton("PSP")
+		_speed_sum.x += console.get_cpu_usec() / 1000.0
+		_speed_sum.y += console.get_ge_wait_usec() / 1000.0
+	if _speed_time >= 1.0:
+		_speed = "%.0f FPS   CPU %.1f ms   GPU +%.1f ms" % [_speed_sum.z / _speed_time, _speed_sum.x / _speed_sum.z, _speed_sum.y / _speed_sum.z]
+		_speed_time = 0.0
+		_speed_sum = Vector3.ZERO
+		_page.queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if show_speed:
+		_measure(delta)
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		if _toast_time <= 0.0:
@@ -218,6 +243,9 @@ func _draw_page() -> void:
 		_page.draw_style_box(_panel, Rect2(8, 8, 118, 26))
 		_text(Vector2(20, 26), clock, 13)
 
+	if show_speed:
+		_page.draw_style_box(_dark, Rect2(132, 8, 252, 26))
+		_text(Vector2(144, 26), _speed, 12)
 	if _toast_time > 0.0:
 		width = _font.get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28
 		_page.draw_style_box(_green, Rect2((WIDTH - width) / 2, 40 if not is_open() else 8, width, 26))
