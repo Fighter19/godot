@@ -6,4 +6,4 @@
 resource_name = "mushroom"
 diffuse_mode = 1
 albedo_texture = ExtResource("1_e0mbt")
-metallic_specular = 0.0
+roughness = 0.1

@@ -16,6 +16,7 @@ const CELLS := 56
 @export var heights := PackedFloat32Array() # (CELLS + 1)², row by row.
 @export var pools := PackedFloat32Array() # x, z, x radius, z radius, water level, depth.
 @export var blockers := PackedFloat32Array() # x, z, radius.
+@export var crowns := PackedFloat32Array() # Of trees: x, y, z, radius. The camera stays out of them.
 @export var bubble_color := Color.WHITE
 @export var splash := Vector3.INF # Where water falls.
 @export var steam := false

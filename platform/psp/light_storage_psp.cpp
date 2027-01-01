@@ -55,6 +55,10 @@ bool LightStoragePSP::free_rid(RID p_rid) {
 		lightmaps.free(p_rid);
 		return true;
 	}
+	if (reflection_probes.owns(p_rid)) {
+		reflection_probes.free(p_rid);
+		return true;
+	}
 	return false;
 }
 
@@ -209,6 +213,119 @@ void LightStoragePSP::lightmap_tap_sh_light(RID p_lightmap, const Vector3 &p_poi
 			r_sh[j] += sh[j] * w;
 		}
 	}
+}
+
+void LightStoragePSP::reflection_probe_set_update_mode(RID p_probe, RSE::ReflectionProbeUpdateMode p_mode) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->update_mode = p_mode;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_intensity(RID p_probe, float p_intensity) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->intensity = p_intensity;
+}
+
+void LightStoragePSP::reflection_probe_set_ambient_mode(RID p_probe, RSE::ReflectionProbeAmbientMode p_mode) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->ambient_mode = p_mode;
+}
+
+void LightStoragePSP::reflection_probe_set_ambient_color(RID p_probe, const Color &p_color) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->ambient_color = p_color;
+}
+
+void LightStoragePSP::reflection_probe_set_ambient_energy(RID p_probe, float p_energy) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->ambient_energy = p_energy;
+}
+
+void LightStoragePSP::reflection_probe_set_max_distance(RID p_probe, float p_distance) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->max_distance = p_distance;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_size(RID p_probe, const Vector3 &p_size) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->size = p_size;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_origin_offset(RID p_probe, const Vector3 &p_offset) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->origin_offset = p_offset;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_as_interior(RID p_probe, bool p_enable) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->interior = p_enable;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_enable_box_projection(RID p_probe, bool p_enable) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->box_projection = p_enable;
+}
+
+void LightStoragePSP::reflection_probe_set_cull_mask(RID p_probe, uint32_t p_layers) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->cull_mask = p_layers;
+	data->version++;
+}
+
+void LightStoragePSP::reflection_probe_set_reflection_mask(RID p_probe, uint32_t p_layers) {
+	ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	ERR_FAIL_NULL(data);
+	data->reflection_mask = p_layers;
+}
+
+AABB LightStoragePSP::reflection_probe_get_aabb(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? AABB(data->size * -0.5f, data->size) : AABB();
+}
+
+RSE::ReflectionProbeUpdateMode LightStoragePSP::reflection_probe_get_update_mode(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->update_mode : RSE::REFLECTION_PROBE_UPDATE_ONCE;
+}
+
+uint32_t LightStoragePSP::reflection_probe_get_cull_mask(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->cull_mask : 0;
+}
+
+uint32_t LightStoragePSP::reflection_probe_get_reflection_mask(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->reflection_mask : 0;
+}
+
+Vector3 LightStoragePSP::reflection_probe_get_size(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->size : Vector3();
+}
+
+Vector3 LightStoragePSP::reflection_probe_get_origin_offset(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->origin_offset : Vector3();
+}
+
+float LightStoragePSP::reflection_probe_get_origin_max_distance(RID p_probe) const {
+	const ReflectionProbe *data = reflection_probes.get_or_null(p_probe);
+	return data ? data->max_distance : 0.0f;
 }
 
 #endif // _3D_DISABLED

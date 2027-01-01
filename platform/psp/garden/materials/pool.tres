@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://dkwjd5dd81i57"]
+
+[ext_resource type="Texture2D" uid="uid://plms6b7vmyd7" path="res://textures/water.png" id="1_83gis"]
+
+[resource]
+resource_name = "pool"
+transparency = 1
+diffuse_mode = 1
+albedo_texture = ExtResource("1_83gis")
+metallic_specular = 0.75
+roughness = 0.05

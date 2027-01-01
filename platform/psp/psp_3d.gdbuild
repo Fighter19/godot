@@ -203,7 +203,6 @@
 		"RDTextureView",
 		"RDUniform",
 		"RDVertexAttribute",
-		"ReflectionProbe",
 		"RegEx",
 		"RegExMatch",
 		"RenderData",

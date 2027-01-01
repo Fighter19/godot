@@ -19,7 +19,7 @@ psp_files = [
 ]
 
 if not env["disable_3d"]:
-    psp_files += ["light_storage_psp.cpp", "scene_renderer_psp.cpp"]
+    psp_files += ["light_storage_psp.cpp", "scene_renderer_psp.cpp", "scene_reflections_psp.cpp"]
 
 env_psp = env.Clone()
 env_psp.Append(

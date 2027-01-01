@@ -91,8 +91,8 @@ func cylinder(material: String, base: Vector3, radius: float, height: float, seg
 		disc(material, base + Vector3.UP * height, r, segments, uv.x / TAU)
 
 
-func disc(material: String, center: Vector3, radius: float, segments := 16, uv_scale := 1.0, ellipse := Vector2.ONE) -> void:
-	grid(material, segments, 1,
+func disc(material: String, center: Vector3, radius: float, segments := 16, uv_scale := 1.0, ellipse := Vector2.ONE, rings := 1) -> void:
+	grid(material, segments, rings,
 		func(x: float, y: float) -> Vector3: return center + Vector3(cos(x * TAU) * ellipse.x, 0, sin(x * TAU) * ellipse.y) * radius * y,
 		func(_x: float, _y: float) -> Vector3: return Vector3.UP,
 		func(x: float, y: float) -> Vector2: return Vector2(0.5, 0.5) + Vector2(cos(x * TAU) * ellipse.x, sin(x * TAU) * ellipse.y) * y * radius * uv_scale)

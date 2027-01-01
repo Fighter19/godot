@@ -50,6 +50,11 @@ func step() -> PackedScene:
 			_pending.clear()
 			_keep.clear()
 			return null
+		if resource is Mesh:
+			# Makes the renderer convert it now, not all of them together when the scene appears.
+			var node := MeshInstance3D.new()
+			node.mesh = resource
+			node.free()
 		_keep.append(resource)
 		slowest_msec = maxi(slowest_msec, Time.get_ticks_msec() - start)
 		loaded += 1

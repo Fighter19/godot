@@ -100,7 +100,14 @@ some, and 34 to 62 with none.
 
 The area you leave stays until the new one is loaded, so the pad can animate. When less than 4 MiB are free, as on a
 PSP-1000, the screen turns white earlier: the old area is freed and the rest loads behind the light. Either way the
-engine keeps what it can. On a PSP-2000 or later, all areas fit into memory, and going back to one loads nothing.
+engine keeps what it can. On a PSP-2000 or later, all areas fit into memory, and going back to one loads nothing. There, `_preload()` also loads
+the areas you have not seen yet, file by file during about the first minute of play, so even the first trip has nothing left to load.
+
+The pools and glossy things mirror the area, with one `ReflectionProbe` each that takes its picture once.
+
+The game saves by itself: every two minutes of play, when a trip starts, after buying something, when somebody reaches a new
+swimming level, and when it is left through the HOME menu. Not when the console goes to sleep, as the game simply continues afterwards. The file is
+`userdata/garden.json` in the game's folder. The one before stays as `garden.json.old`, and is used if the new one is broken.
 
 ### Changing the levels
 

@@ -41,6 +41,7 @@ class FileAccessPSP : public FileAccess {
 	static constexpr uint32_t BUFFER_SIZE = 8192;
 
 	mutable int fd = -1;
+	bool prefetched = false; // The file needs no descriptor while its data is in memory.
 	int flags = 0;
 	uint64_t length = 0;
 	mutable uint64_t position = 0; // Logical position.
@@ -61,7 +62,12 @@ class FileAccessPSP : public FileAccess {
 
 public:
 	virtual Error open_internal(const String &p_path, int p_mode_flags) override;
-	virtual bool is_open() const override { return fd >= 0; }
+	// Reads a whole file into memory, in the background. The Memory Stick is slow, and every read of the
+	// main thread stops the picture. Call before any other thread runs.
+	static void start_prefetch(const char *p_path, uint32_t p_min_free);
+	static bool stop_prefetch(); // Frees the memory. False if there was none.
+
+	virtual bool is_open() const override { return fd >= 0 || prefetched; }
 
 	virtual String get_path() const override { return path_src; }
 	virtual String get_path_absolute() const override { return path; }

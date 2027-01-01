@@ -148,17 +148,31 @@ func buy(item: String) -> bool:
 	return true
 
 
+## The battery may die while this writes. So the new file gets its name once it is complete, and the last one stays.
 func save_game() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(SAVE_PATH + ".new", FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({ "version": 2, "coins": coins, "bag": bag, "pets": pets, "area": area, "village": life.to_data(),
+		var complete := file.store_string(JSON.stringify({ "version": 2, "coins": coins, "bag": bag, "pets": pets, "area": area, "village": life.to_data(),
 			"farewells": farewells, "played": Time.get_unix_time_from_system() }))
+		file.flush()
+		complete = complete and file.get_error() == OK
+		file.close()
+		if not complete:
+			return # The Memory Stick is full.
+		if FileAccess.file_exists(SAVE_PATH):
+			if FileAccess.file_exists(SAVE_PATH + ".old"):
+				DirAccess.remove_absolute(SAVE_PATH + ".old")
+			DirAccess.rename_absolute(SAVE_PATH, SAVE_PATH + ".old")
+		DirAccess.rename_absolute(SAVE_PATH + ".new", SAVE_PATH)
 
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return false
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var data: Variant = null
+	for path: String in [SAVE_PATH, SAVE_PATH + ".new", SAVE_PATH + ".old"]:
+		if FileAccess.file_exists(path):
+			data = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if data is Dictionary and not data.get("pets", []).is_empty():
+				break
 	if data is not Dictionary or data.get("pets", []).is_empty():
 		return false
 	coins = int(data.coins)

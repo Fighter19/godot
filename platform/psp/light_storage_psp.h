@@ -58,10 +58,27 @@ public:
 		PackedInt32Array bsp_tree;
 	};
 
+	struct ReflectionProbe {
+		RSE::ReflectionProbeUpdateMode update_mode = RSE::REFLECTION_PROBE_UPDATE_ONCE;
+		RSE::ReflectionProbeAmbientMode ambient_mode = RSE::REFLECTION_PROBE_AMBIENT_ENVIRONMENT;
+		float intensity = 1.0f;
+		Color ambient_color;
+		float ambient_energy = 1.0f;
+		float max_distance = 0.0f;
+		Vector3 size = Vector3(20, 20, 20);
+		Vector3 origin_offset;
+		bool interior = false;
+		bool box_projection = false;
+		uint32_t cull_mask = (1 << 20) - 1;
+		uint32_t reflection_mask = (1 << 20) - 1;
+		uint32_t version = 0; // Changes that need a new picture.
+	};
+
 private:
 	static LightStoragePSP *psp_singleton;
 	mutable RID_Owner<Light> lights;
 	mutable RID_Owner<LightmapData> lightmaps;
+	mutable RID_Owner<ReflectionProbe> reflection_probes;
 
 	void _light_initialize(RID p_rid, RSE::LightType p_type);
 
@@ -70,6 +87,7 @@ public:
 
 	const Light *get_light(RID p_rid) const { return lights.get_or_null(p_rid); }
 	const LightmapData *get_lightmap(RID p_rid) const { return lightmaps.get_or_null(p_rid); }
+	const ReflectionProbe *get_reflection_probe(RID p_rid) const { return reflection_probes.get_or_null(p_rid); }
 	bool free_rid(RID p_rid);
 
 	virtual RID directional_light_allocate() override { return lights.allocate_rid(); }
@@ -101,6 +119,29 @@ public:
 	virtual AABB lightmap_get_aabb(RID p_lightmap) const override;
 	virtual void lightmap_tap_sh_light(RID p_lightmap, const Vector3 &p_point, Color *r_sh) override;
 	virtual bool lightmap_is_interior(RID p_lightmap) const override;
+
+	virtual RID reflection_probe_allocate() override { return reflection_probes.allocate_rid(); }
+	virtual void reflection_probe_initialize(RID p_rid) override { reflection_probes.initialize_rid(p_rid); }
+	virtual void reflection_probe_free(RID p_rid) override { reflection_probes.free(p_rid); }
+	virtual void reflection_probe_set_update_mode(RID p_probe, RSE::ReflectionProbeUpdateMode p_mode) override;
+	virtual void reflection_probe_set_intensity(RID p_probe, float p_intensity) override;
+	virtual void reflection_probe_set_ambient_mode(RID p_probe, RSE::ReflectionProbeAmbientMode p_mode) override;
+	virtual void reflection_probe_set_ambient_color(RID p_probe, const Color &p_color) override;
+	virtual void reflection_probe_set_ambient_energy(RID p_probe, float p_energy) override;
+	virtual void reflection_probe_set_max_distance(RID p_probe, float p_distance) override;
+	virtual void reflection_probe_set_size(RID p_probe, const Vector3 &p_size) override;
+	virtual void reflection_probe_set_origin_offset(RID p_probe, const Vector3 &p_offset) override;
+	virtual void reflection_probe_set_as_interior(RID p_probe, bool p_enable) override;
+	virtual void reflection_probe_set_enable_box_projection(RID p_probe, bool p_enable) override;
+	virtual void reflection_probe_set_cull_mask(RID p_probe, uint32_t p_layers) override;
+	virtual void reflection_probe_set_reflection_mask(RID p_probe, uint32_t p_layers) override;
+	virtual AABB reflection_probe_get_aabb(RID p_probe) const override;
+	virtual RSE::ReflectionProbeUpdateMode reflection_probe_get_update_mode(RID p_probe) const override;
+	virtual uint32_t reflection_probe_get_cull_mask(RID p_probe) const override;
+	virtual uint32_t reflection_probe_get_reflection_mask(RID p_probe) const override;
+	virtual Vector3 reflection_probe_get_size(RID p_probe) const override;
+	virtual Vector3 reflection_probe_get_origin_offset(RID p_probe) const override;
+	virtual float reflection_probe_get_origin_max_distance(RID p_probe) const override;
 
 	LightStoragePSP() { psp_singleton = this; }
 	~LightStoragePSP() { psp_singleton = nullptr; }

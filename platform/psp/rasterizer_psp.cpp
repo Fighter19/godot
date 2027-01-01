@@ -129,6 +129,12 @@ void MaterialStoragePSP::material_set_param(RID p_material, const StringName &p_
 		m.emission = p_value;
 	} else if (p_param == SNAME("emission_energy")) {
 		m.emission_energy = p_value;
+	} else if (p_param == SNAME("metallic")) {
+		m.metallic = p_value;
+	} else if (p_param == SNAME("roughness")) {
+		m.roughness = p_value;
+	} else if (p_param == SNAME("specular")) {
+		m.specular = p_value;
 	} else if (p_param == SNAME("alpha_scissor_threshold")) {
 		m.alpha_scissor = p_value;
 	}
@@ -163,6 +169,60 @@ void MeshStoragePSP::_set_dirty(RID p_mesh) {
 	}
 }
 
+static constexpr int CLUSTER_INDICES = 64 * 3;
+
+// Puts triangles that are close to each other together, along a Z-order curve.
+void MeshStoragePSP::_sort_triangles(const PackedVector3Array &p_vertices, PackedInt32Array &r_indices) {
+	const int triangles = r_indices.size() / 3;
+	const Vector3 *v = p_vertices.ptr();
+	const int *source = r_indices.ptr();
+	AABB aabb(v[0], Vector3());
+	for (const Vector3 &vertex : p_vertices) {
+		aabb.expand_to(vertex);
+	}
+	const float scale = 31.0f / MAX(aabb.get_longest_axis_size(), 0.0001f);
+	LocalVector<uint32_t> keys;
+	keys.resize(triangles);
+	for (int i = 0; i < triangles; i++) {
+		const Vector3 cell = ((v[source[i * 3]] + v[source[i * 3 + 1]] + v[source[i * 3 + 2]]) / 3.0f - aabb.position) * scale;
+		uint32_t key = 0;
+		for (int axis = 0; axis < 3; axis++) {
+			const uint32_t c = (uint32_t)cell[axis];
+			for (int bit = 0; bit < 5; bit++) {
+				key |= ((c >> bit) & 1) << (bit * 3 + axis);
+			}
+		}
+		keys[i] = key << 16 | i;
+	}
+	keys.sort();
+	PackedInt32Array sorted;
+	sorted.resize(r_indices.size());
+	int *out = sorted.ptrw();
+	for (int i = 0; i < triangles; i++) {
+		memcpy(out + i * 3, source + (keys[i] & 0xFFFF) * 3, 3 * sizeof(int));
+	}
+	r_indices = sorted;
+}
+
+void MeshStoragePSP::_build_clusters(const PackedVector3Array &p_vertices, const PackedInt32Array &p_indices, Surface3D &r_surface) {
+	const int count = p_indices.is_empty() ? p_vertices.size() : p_indices.size();
+	const Vector3 *v = p_vertices.ptr();
+	const int *indices = p_indices.is_empty() ? nullptr : p_indices.ptr();
+	r_surface.clusters.reserve((count + CLUSTER_INDICES - 1) / CLUSTER_INDICES);
+	for (int start = 0; start < count; start += CLUSTER_INDICES) {
+		Cluster cluster;
+		cluster.start = start;
+		cluster.count = MIN(CLUSTER_INDICES, count - start);
+		AABB aabb(v[indices ? indices[start] : start], Vector3());
+		for (int i = start + 1; i < start + (int)cluster.count; i++) {
+			aabb.expand_to(v[indices ? indices[i] : i]);
+		}
+		cluster.half = aabb.size * 0.5f;
+		cluster.center = aabb.position + cluster.half;
+		r_surface.clusters.push_back(cluster);
+	}
+}
+
 bool MeshStoragePSP::_convert_surface(RenderingServerTypes::SurfaceData &r_source, Surface3D &r_surface) {
 	const Array arrays = RenderingServer::get_singleton()->mesh_create_arrays_from_surface_data(r_source);
 	ERR_FAIL_COND_V(arrays.size() != RSE::ARRAY_MAX, false);
@@ -171,7 +231,7 @@ bool MeshStoragePSP::_convert_surface(RenderingServerTypes::SurfaceData &r_sourc
 	const PackedColorArray colors = arrays[RSE::ARRAY_COLOR];
 	const PackedVector2Array uvs = arrays[RSE::ARRAY_TEX_UV];
 	const PackedVector2Array uv2s = arrays[RSE::ARRAY_TEX_UV2];
-	const PackedInt32Array indices = arrays[RSE::ARRAY_INDEX];
+	PackedInt32Array indices = arrays[RSE::ARRAY_INDEX];
 	const int count = vertices.size();
 	if (count == 0) {
 		return false; // 2D vertices.
@@ -232,6 +292,17 @@ bool MeshStoragePSP::_convert_surface(RenderingServerTypes::SurfaceData &r_sourc
 			}
 			gu->write_back(r_surface.lightmap_vertices, count * 20);
 		}
+	}
+	const int corners = indices.is_empty() ? count : indices.size();
+	if (r_surface.primitive == GU_TRIANGLES && corners >= CLUSTER_INDICES * 2 && corners % 3 == 0) {
+		// Transparent triangles keep their order.
+		const MaterialStoragePSP *materials = MaterialStoragePSP::get_singleton();
+		const MaterialStoragePSP::Material *material = materials->get_material(r_source.material);
+		const MaterialStoragePSP::Shader *shader = material ? materials->get_shader(material->shader) : nullptr;
+		if (!indices.is_empty() && corners / 3 < 65536 && !(shader && shader->alpha)) {
+			_sort_triangles(vertices, indices);
+		}
+		_build_clusters(vertices, indices, r_surface);
 	}
 	if (!indices.is_empty()) {
 		r_surface.index_count = indices.size();
@@ -422,10 +493,10 @@ void MeshStoragePSP::_multimesh_set_mesh(RID p_multimesh, RID p_mesh) {
 	mm->aabb_dirty = true;
 }
 
-#define MULTIMESH_ELEMENT(m_ret)                                   \
-	MultiMesh *mm = multimeshes.get_or_null(p_multimesh);          \
-	ERR_FAIL_NULL_V(mm, m_ret);                                    \
-	ERR_FAIL_INDEX_V(p_index, mm->instances, m_ret);               \
+#define MULTIMESH_ELEMENT(m_ret) \
+	MultiMesh *mm = multimeshes.get_or_null(p_multimesh); \
+	ERR_FAIL_NULL_V(mm, m_ret); \
+	ERR_FAIL_INDEX_V(p_index, mm->instances, m_ret); \
 	float *data = mm->buffer.ptr() + p_index * mm->stride;
 
 void MeshStoragePSP::_multimesh_instance_set_transform(RID p_multimesh, int p_index, const Transform3D &p_transform) {
@@ -601,6 +672,9 @@ RSE::InstanceType UtilitiesPSP::get_base_type(RID p_rid) const {
 	}
 	if (light_storage->get_lightmap(p_rid)) {
 		return RSE::INSTANCE_LIGHTMAP;
+	}
+	if (LightStoragePSP::get_singleton()->get_reflection_probe(p_rid)) {
+		return RSE::INSTANCE_REFLECTION_PROBE;
 	}
 #endif
 	return Utilities::get_base_type(p_rid);

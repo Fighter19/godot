@@ -76,6 +76,8 @@ struct GuTarget {
 // and begin_frame() waits for it, shows it and frees what it used.
 class GuContext {
 public:
+	static constexpr uint32_t CHUNK_VERTICES = 2048; // 48 KiB
+
 	enum BlendMode : uint8_t {
 		BLEND_MIX,
 		BLEND_ADD,
@@ -96,7 +98,6 @@ public:
 private:
 	static constexpr uint32_t LIST_SIZE = 96 * 1024;
 	static constexpr uint32_t LIST_MARGIN = 2 * 1024;
-	static constexpr uint32_t CHUNK_VERTICES = 2048; // 48 KiB
 
 	static GuContext *singleton;
 
@@ -150,7 +151,7 @@ private:
 	void _apply_state();
 	void _apply_target();
 	bool _check_list_space(uint32_t p_extra = 0);
-	void _next_chunk();
+	bool _next_chunk();
 	void _wait_and_present();
 
 public:
@@ -185,6 +186,8 @@ public:
 	void end_3d();
 	// Call before each draw. True if the list was restarted.
 	bool reserve_list(uint32_t p_extra = 0) { return _check_list_space(p_extra); }
+	// Memory for vertices of the frame, up to CHUNK_VERTICES. Call before reserve_list().
+	GuVertex *allocate_vertices(uint32_t p_count, bool &r_list_restarted);
 	void send_blend(BlendMode p_blend) { _send_blend(p_blend); }
 	void send_texture(const GuTexture *p_texture) { _send_texture(p_texture); }
 	void count_draw(uint32_t p_vertices) {

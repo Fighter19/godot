@@ -31,7 +31,6 @@
 #pragma once
 
 #include "gu_context_psp.h"
-
 #include "light_storage_psp.h"
 
 #include "servers/rendering/dummy/rasterizer_dummy.h"
@@ -70,6 +69,9 @@ public:
 		Color emission = Color(0, 0, 0, 1);
 		float emission_energy = 1.0f;
 		float alpha_scissor = 0.5f;
+		float metallic = 0.0f;
+		float roughness = 1.0f;
+		float specular = 0.5f;
 		float uv_scale[2] = { 1.0f, 1.0f };
 		float uv_offset[2] = { 0.0f, 0.0f };
 		int priority = 0;
@@ -125,6 +127,13 @@ public:
 
 #ifndef _3D_DISABLED
 	// A surface in the layout of the GE. The CPU's copy is dropped after the conversion.
+	// Neighboring triangles, to cull parts of large surfaces.
+	struct Cluster {
+		Vector3 center;
+		Vector3 half;
+		uint32_t start = 0; // Index, or vertex without indices.
+		uint32_t count = 0;
+	};
 	struct Surface3D {
 		void *vertices = nullptr;
 		void *lightmap_vertices = nullptr; // Second UV and the same positions.
@@ -135,6 +144,7 @@ public:
 		int primitive = 0;
 		bool has_colors = false;
 		RID material;
+		LocalVector<Cluster> clusters; // Empty for small surfaces.
 	};
 	struct Geometry {
 		LocalVector<Surface3D> surfaces;
@@ -150,6 +160,8 @@ private:
 	uint64_t geometry_memory = 0;
 
 	void _free_geometry(Geometry &r_geometry);
+	static void _sort_triangles(const PackedVector3Array &p_vertices, PackedInt32Array &r_indices);
+	static void _build_clusters(const PackedVector3Array &p_vertices, const PackedInt32Array &p_indices, Surface3D &r_surface);
 	bool _convert_surface(RenderingServerTypes::SurfaceData &r_source, Surface3D &r_surface);
 	void _set_dirty(RID p_mesh);
 #endif

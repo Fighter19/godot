@@ -30,17 +30,19 @@
 
 #include "gu_context_psp.h"
 
+#include "file_access_psp.h"
+
 #include "core/io/resource_keep_alive.h"
 #include "core/os/memory.h"
 
+#include <malloc.h>
 #include <pspdisplay.h>
 #include <pspge.h>
 #include <pspgu.h>
 #include <pspthreadman.h>
 #include <psputils.h>
-
-#include <malloc.h>
 #include <vramalloc.h>
+
 #include <cstdlib>
 
 GuContext *GuContext::singleton = nullptr;
@@ -281,7 +283,9 @@ void GuContext::clear(const Color &p_color) {
 	sceGuSendCommandi(211, 0);
 }
 
-void GuContext::_next_chunk() {
+// True if the list was restarted.
+bool GuContext::_next_chunk() {
+	bool restarted = false;
 	FrameData &data = frames[frame];
 	if (!data.chunks.is_empty()) {
 		chunk++;
@@ -295,6 +299,7 @@ void GuContext::_next_chunk() {
 			sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 			_start_list();
 			_apply_target();
+			restarted = true;
 			chunk = 0;
 		} else {
 			data.chunks.push_back(memory);
@@ -302,7 +307,23 @@ void GuContext::_next_chunk() {
 		}
 	}
 	chunk_used = 0;
+	return restarted;
 }
+
+#ifndef _3D_DISABLED
+GuVertex *GuContext::allocate_vertices(uint32_t p_count, bool &r_list_restarted) {
+	r_list_restarted = false;
+	if (p_count > CHUNK_VERTICES) {
+		return nullptr;
+	}
+	if (frames[frame].chunks.is_empty() || chunk_used + p_count > CHUNK_VERTICES) {
+		r_list_restarted = _next_chunk();
+	}
+	GuVertex *v = frames[frame].chunks[chunk] + chunk_used;
+	chunk_used += p_count;
+	return v;
+}
+#endif
 
 GuVertex *GuContext::add_vertices(int p_prim, uint32_t p_count, const State &p_state) {
 	CRASH_COND(p_count > CHUNK_VERTICES);
@@ -427,7 +448,7 @@ void GuContext::flush() {
 
 void *GuContext::allocate(uint32_t p_size) {
 	void *memory = memalign(64, p_size);
-	while (!memory && (release_unused() || ResourceKeepAlive::evict_one())) {
+	while (!memory && (release_unused() || FileAccessPSP::stop_prefetch() || ResourceKeepAlive::evict_one())) {
 		memory = memalign(64, p_size);
 	}
 	return memory;

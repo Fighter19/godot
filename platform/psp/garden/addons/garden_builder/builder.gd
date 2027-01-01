@@ -17,7 +17,7 @@ const MATERIALS := {
 	"wood": { "texture": "wood" }, "leaves": { "texture": "leaves" }, "leaves_night": { "texture": "leaves_night" },
 	"leaves_flat": { "texture": "leaves", "double": true },
 	"stripes_red": { "texture": "stripes_red", "double": true }, "stripes_blue": { "texture": "stripes_blue", "double": true },
-	"slide": { "texture": "slide", "double": true }, "mushroom": { "texture": "mushroom" },
+	"slide": { "texture": "slide", "double": true }, "mushroom": { "texture": "mushroom", "gloss": 0.1 },
 	"mushroom_glow": { "texture": "mushroom", "color": Color(0.8, 0.85, 1.0), "unshaded": true },
 	"crystal": { "color": Color(0.45, 0.95, 1.0), "unshaded": true },
 	"lamp": { "color": Color(1.0, 0.93, 0.7), "unshaded": true },
@@ -32,7 +32,8 @@ const MATERIALS := {
 	"plants": { "texture": "plants", "unshaded": true, "scissor": true, "double": true },
 	"plants_night": { "texture": "plants", "color": Color(0.35, 0.6, 0.85), "unshaded": true, "scissor": true, "double": true },
 	"water": { "texture": "water", "unshaded": true, "alpha": true, "double": true },
-	"water_night": { "texture": "water_night", "unshaded": true, "alpha": true, "double": true },
+	"pool": { "texture": "water", "alpha": true, "gloss": 0.05, "specular": 0.75 },
+	"pool_night": { "texture": "water_night", "alpha": true, "gloss": 0.05, "specular": 0.9 },
 	"waterfall": { "texture": "waterfall", "unshaded": true, "alpha": true, "double": true },
 	"beam": { "texture": "beam", "unshaded": true, "add": true, "double": true },
 	"foam": { "texture": "foam", "unshaded": true, "alpha": true },
@@ -81,6 +82,10 @@ func _material(name: String) -> StandardMaterial3D:
 	m.resource_name = name
 	m.roughness = 1.0
 	m.metallic_specular = 0.0
+	if info.has("gloss"):
+		# Shows the picture of the area's reflection probe.
+		m.roughness = info.gloss
+		m.metallic_specular = info.get("specular", 0.5)
 	if info.has("texture"):
 		m.albedo_texture = load("res://textures/%s.png" % info.texture)
 	m.albedo_color = info.get("color", Color.WHITE)
@@ -407,6 +412,8 @@ func _tree(k: Kit, at: Vector3, size: float, leaves := "leaves") -> void:
 	k.cylinder("wood", at - Vector3.UP * 0.3, 0.17 * size, 1.6 * size, 7, Vector2(1, 1), 0.1 * size, false)
 	var top := at + Vector3.UP * 1.9 * size
 	k.sphere(leaves, top, Vector3(0.95, 0.85, 0.95) * size, 10, 7)
+	if at != Vector3.ZERO and _root:
+		_root.crowns.append_array([top.x, top.y, top.z, 1.25 * size])
 	k.sphere(leaves, top + Vector3(0.6, -0.25, 0.3) * size, Vector3.ONE * 0.6 * size, 8, 5)
 	k.sphere(leaves, top + Vector3(-0.55, -0.15, -0.25) * size, Vector3.ONE * 0.62 * size, 8, 5)
 
@@ -522,6 +529,7 @@ func _dynamic(kit: Kit, name: String, at := Vector3.ZERO) -> MeshInstance3D:
 	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add(node, name)
+	node.layers = 3 # The second one is for the reflection probe.
 	return node
 
 
@@ -541,6 +549,7 @@ func _baked(kit: Kit, name: String, texel_size: float) -> void:
 	node.mesh = mesh
 	node.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	_add(node, name, _static)
+	node.layers = 3
 
 
 func _light(at: Vector3, color: Color, energy: float, reach: float) -> void:
@@ -559,31 +568,90 @@ func _ground(area: Dictionary) -> void:
 	var height: Callable = area.height
 	var step := HALF * 2 / CELLS
 	var per_chunk := CELLS / CHUNKS
+	# Flat ground of one material needs few triangles.
+	var materials := {}
+	var levels := {}
+	for z in CELLS + 1:
+		for x in CELLS + 1:
+			var q := Vector2(x, z) * step - Vector2.ONE * HALF
+			levels[Vector2i(x, z)] = height.call(q.x, q.y)
+			if x < CELLS and z < CELLS:
+				materials[Vector2i(x, z)] = area.ground.call(q.x + step * 0.5, q.y + step * 0.5)
+	var is_flat := func(rect: Rect2i) -> bool:
+		for z in rect.size.y + 1:
+			for x in rect.size.x + 1:
+				var v := rect.position + Vector2i(x, z)
+				if absf(levels[v] - levels[rect.position]) > 0.001:
+					return false
+				if x < rect.size.x and z < rect.size.y and materials[v] != materials[rect.position]:
+					return false
+		return true
+	var patches: Array[Rect2i] = []
+	var corners := {}
+	var taken := {}
+	for cell in CELLS * CELLS:
+		var c := Vector2i(cell % CELLS, cell / CELLS)
+		if taken.has(c):
+			continue
+		var patch := Rect2i(c, Vector2i.ONE)
+		for axis: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+			while is_flat.call(patch):
+				var wider := Rect2i(patch.position, patch.size + axis)
+				if (wider.end - Vector2i.ONE) / per_chunk != c / per_chunk or not is_flat.call(wider):
+					break
+				var free := true
+				for z in wider.size.y:
+					for x in wider.size.x:
+						free = free and not taken.has(c + Vector2i(x, z))
+				if not free:
+					break
+				patch = wider
+		patches.append(patch)
+		for z in patch.size.y:
+			for x in patch.size.x:
+				taken[c + Vector2i(x, z)] = true
+		for v: Vector2i in [patch.position, patch.end, patch.position + Vector2i(patch.size.x, 0), patch.position + Vector2i(0, patch.size.y)]:
+			corners[v] = true
 	for chunk in CHUNKS * CHUNKS:
 		var k := Kit.new()
 		var origin := Vector2i(chunk % CHUNKS, chunk / CHUNKS) * per_chunk
 		var used := {}
-		for cell in per_chunk * per_chunk:
-			var c := Vector2i(cell % per_chunk, cell / per_chunk)
-			var middle := (Vector2(origin + c) + Vector2.ONE * 0.5) * step - Vector2.ONE * HALF
-			var material: String = area.ground.call(middle.x, middle.y)
+		for patch: Rect2i in patches:
+			if patch.position / per_chunk != origin / per_chunk:
+				continue
+			var material: String = materials[patch.position]
 			var p := k.part(material)
-			var corners: Array[int] = []
-			for i in 4:
-				var v := c + Vector2i(i & 1, i >> 1)
-				var key := [material, v]
+			var vertex := func(at: Vector2) -> int:
+				var key := [material, at]
 				if not used.has(key):
 					used[key] = p.positions.size()
-					var q := Vector2(origin + v) * step - Vector2.ONE * HALF
+					var q := at * step - Vector2.ONE * HALF
 					p.positions.append(Vector3(q.x, height.call(q.x, q.y), q.y))
 					var slope := Vector2(height.call(q.x + 0.2, q.y) - height.call(q.x - 0.2, q.y), height.call(q.x, q.y + 0.2) - height.call(q.x, q.y - 0.2)) / 0.4
 					p.normals.append(Vector3(-slope.x, 1, -slope.y).normalized())
 					p.uvs.append(q / (2.0 if material.begins_with("tiles") else 3.0))
 					# The chunks share their outer texels, or seams would show.
-					p.uv2s.append((Vector2(v) / per_chunk * (CHUNK_TEXELS - 3) + Vector2.ONE * 1.5) / CHUNK_TEXELS)
-				corners.append(used[key])
-			k._triangle(p, corners[0], corners[1], corners[2])
-			k._triangle(p, corners[1], corners[3], corners[2])
+					p.uv2s.append(((at - Vector2(origin)) / per_chunk * (CHUNK_TEXELS - 3) + Vector2.ONE * 1.5) / CHUNK_TEXELS)
+				return used[key]
+			# Around the patch, with the corners of its neighbors: no gaps.
+			var border: Array[Vector2i] = []
+			for i in patch.size.x:
+				border.append(patch.position + Vector2i(i, 0))
+			for i in patch.size.y:
+				border.append(patch.position + Vector2i(patch.size.x, i))
+			for i in patch.size.x:
+				border.append(patch.end - Vector2i(i, 0))
+			for i in patch.size.y:
+				border.append(patch.end - Vector2i(patch.size.x, i))
+			border = border.filter(func(v: Vector2i) -> bool: return corners.has(v))
+			if border.size() == 4:
+				var c := border.map(func(v: Vector2i) -> int: return vertex.call(Vector2(v)))
+				k._triangle(p, c[0], c[1], c[3])
+				k._triangle(p, c[1], c[2], c[3])
+			else:
+				var middle: int = vertex.call(Vector2(patch.position) + Vector2(patch.size) * 0.5)
+				for i in border.size():
+					k._triangle(p, middle, vertex.call(Vector2(border[i])), vertex.call(Vector2(border[(i + 1) % border.size()])))
 		_baked(k, "Ground%d" % chunk, 0.0)
 	var heights: PackedFloat32Array = []
 	for z in CELLS + 1:
@@ -596,9 +664,20 @@ func _water(area: Dictionary, material: String) -> void:
 	for i in area.pools.size():
 		var pool: Array = area.pools[i]
 		var k := Kit.new()
-		k.disc(material, Vector3.ZERO, 1.0, 28, 0.35, Vector2(pool[2], pool[3]) * 1.03)
+		k.disc(material, Vector3.ZERO, 1.0, 28, 0.35, Vector2(pool[2], pool[3]) * 1.03, 4)
 		_dynamic(k, "Water%d" % i, Vector3(pool[0], pool[4], pool[1]))
 		_root.pools.append_array([pool[0], pool[1], pool[2], pool[3], pool[4], pool[5]])
+	_reflections(area)
+
+
+## What the water of the pools mirrors. Takes a picture once, of all that never moves.
+func _reflections(area: Dictionary) -> void:
+	var probe := ReflectionProbe.new()
+	probe.position = Vector3(area.pools[0][0], 1.2, area.pools[0][1])
+	probe.size = Vector3.ONE * 60.0
+	probe.max_distance = 90.0
+	probe.cull_mask = 2
+	_add(probe, "Reflections")
 
 
 func _sky(material: String) -> void:
@@ -725,7 +804,7 @@ func _describe_meadow() -> Dictionary:
 
 func _build_meadow(area: Dictionary) -> void:
 	_ground(area)
-	_water(area, "water")
+	_water(area, "pool")
 	_sky("sky_meadow")
 	var height: Callable = area.height
 	var trees := [Kit.new(), Kit.new()]
@@ -789,7 +868,7 @@ func _describe_park() -> Dictionary:
 
 func _build_park(area: Dictionary) -> void:
 	_ground(area)
-	_water(area, "water")
+	_water(area, "pool")
 	_sky("sky_park")
 	var height: Callable = area.height
 
@@ -812,17 +891,17 @@ func _build_park(area: Dictionary) -> void:
 	for q in path:
 		curve.add_point(q)
 	curve.bake_interval = 0.25
-	path = curve.tessellate_even_length(3, 0.42)
+	path = curve.tessellate_even_length(3, 0.6)
 	var section: PackedVector2Array = []
-	for i in 9:
-		var a := PI + PI * i / 8.0
+	for i in 7:
+		var a := PI + PI * i / 6.0
 		section.append(Vector2(cos(a) * 0.62, sin(a) * 0.5 + 0.38))
 	var slide := Kit.new()
 	slide.sweep("slide", path, section, Vector2(1, 12))
 	for side: float in [-1.0, 1.0]:
 		var edge: PackedVector2Array = []
-		for i in 6:
-			edge.append(Vector2(side * 0.63, 0.4) + Vector2(cos(TAU * i / 5.0), sin(TAU * i / 5.0)) * 0.07)
+		for i in 5:
+			edge.append(Vector2(side * 0.63, 0.4) + Vector2(cos(TAU * i / 4.0), sin(TAU * i / 4.0)) * 0.07)
 		slide.sweep("yellow", path, edge, Vector2(1, 1), true)
 	_baked(slide, "Slide", 0.2)
 	_root.slide = path
@@ -897,7 +976,7 @@ func _describe_night() -> Dictionary:
 
 func _build_night(area: Dictionary) -> void:
 	_ground(area)
-	_water(area, "water_night")
+	_water(area, "pool_night")
 	_sky("sky_night")
 	var height: Callable = area.height
 	var at := func(x: float, z: float) -> Vector3: return Vector3(x, height.call(x, z), z)

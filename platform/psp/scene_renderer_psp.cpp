@@ -139,6 +139,7 @@ void SceneRendererPSP::instance_set_base(RID p_instance, RID p_base) {
 	ERR_FAIL_NULL(instance);
 	instance->base = p_base;
 	instance->base_type = p_base.is_valid() ? RSG::utilities->get_base_type(p_base) : RSE::INSTANCE_NONE;
+	_update_probe_instance(instance);
 	instance->light_dirty = true;
 	if (instance->base_type == RSE::INSTANCE_MESH) {
 		// Convert it while loading, not when it comes into view.
@@ -185,6 +186,9 @@ void SceneRendererPSP::instance_set_pivot_data(RID p_instance, float p_sorting_o
 void SceneRendererPSP::instance_set_transform(RID p_instance, const Transform3D &p_transform) {
 	Instance *instance = instances.get_or_null(p_instance);
 	ERR_FAIL_NULL(instance);
+	if (instance->reflection && !instance->transform.is_equal_approx(p_transform)) {
+		instance->reflection->next_face = 0;
+	}
 	instance->transform = p_transform;
 	instance->mirrored = p_transform.basis.rows[0].dot(p_transform.basis.rows[1].cross(p_transform.basis.rows[2])) < 0.0f;
 	instance->light_dirty = true;
@@ -240,7 +244,9 @@ void SceneRendererPSP::instance_geometry_set_lightmap(RID p_instance, RID p_ligh
 
 bool SceneRendererPSP::free(RID p_rid) {
 	if (instances.owns(p_rid)) {
-		_instance_leave_scenario(instances.get_or_null(p_rid));
+		Instance *instance = instances.get_or_null(p_rid);
+		_instance_leave_scenario(instance);
+		_free_reflection(instance);
 		instances.free(p_rid);
 		return true;
 	}
@@ -364,6 +370,7 @@ void SceneRendererPSP::_begin_state() {
 	applied_material = nullptr;
 	applied_texture = nullptr;
 	applied_fog = -1;
+	applied_light = 0;
 	sceGuSetMatrix(GU_PROJECTION, (const ScePspFMatrix4 *)&projection);
 	ScePspFMatrix4 m;
 	float *f = (float *)&m;
@@ -472,6 +479,14 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 	Instance *instance = p_draw.instance;
 	Color albedo = m->albedo * p_draw.color;
 	albedo.a *= 1.0f - instance->transparency;
+	if (m->metallic > 0.0f && !s->unshaded) {
+		// Metal only shows reflections.
+		const float diffuse = 1.0f - m->metallic;
+		albedo = Color(albedo.r * diffuse, albedo.g * diffuse, albedo.b * diffuse, albedo.a);
+		if (s->alpha && _get_draw_probe(p_draw)) {
+			albedo.a = 1.0f - (1.0f - albedo.a) / MAX(1.0f - albedo.a * m->metallic, 0.001f); // The reflection covers the rest.
+		}
+	}
 	const bool has_colors = p_draw.surface->has_colors;
 	const bool lit = !s->unshaded && instance->lightmap.is_null() && (p_draw.surface->vertex_type & GU_NORMAL_8BIT);
 
@@ -483,6 +498,7 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 		}
 		// The GE uses vertex colors instead of the material's. To multiply both, the
 		// material's is given as ambient light.
+		applied_light = 0;
 		sceGuEnable(GU_LIGHTING);
 		sceGuColorMaterial(GU_AMBIENT);
 		sceGuModelColor(0, 0xFFFFFFFF, 0, 0);
@@ -508,8 +524,26 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 	LightValue values[4];
 	int count = 0;
 	Color total = instance->has_probe_light ? instance->probe_ambient : ambient;
+	if (!instance->has_probe_light && !reflecting.is_empty()) {
+		const Instance *probe = _find_probe(instance, p_draw.transform.origin);
+		const LightStoragePSP::ReflectionProbe *data = probe ? LightStoragePSP::get_singleton()->get_reflection_probe(probe->base) : nullptr;
+		if (data && data->ambient_mode == RSE::REFLECTION_PROBE_AMBIENT_ENVIRONMENT) {
+			total = probe->reflection->average;
+		} else if (data && data->ambient_mode == RSE::REFLECTION_PROBE_AMBIENT_COLOR) {
+			total = to_linear(data->ambient_color, data->ambient_energy);
+		}
+	}
 	if (instance->has_probe_light) {
 		values[count++] = { GU_DIRECTIONAL, instance->probe_direction, instance->probe_diffuse, 0.0f, 1000.0f };
+	}
+	// Without lamps and light probes, the light is the same for everything.
+	bool common = !has_colors && !s->emission && !instance->has_probe_light && total == ambient;
+	if (common && applied_light == instance->layers) {
+		const uint32_t base = GuContext::pack_color(albedo);
+		sceGuEnable(GU_LIGHTING);
+		sceGuModelColor(0xFF000000, base, base, 0);
+		sceGuAmbientColor(base);
+		return;
 	}
 	const LightStoragePSP *storage = LightStoragePSP::get_singleton();
 	for (const Instance *light_instance : lights) {
@@ -528,6 +562,7 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 			value.weight = 100.0f;
 		} else {
 			value.type = GU_POINTLIGHT; // Spot lights too.
+			common = false;
 			value.position = light_instance->transform.origin;
 			value.range = MAX(light->params[RSE::LIGHT_PARAM_RANGE], 0.001f);
 			const float distance = value.position.distance_to(p_draw.transform.origin);
@@ -551,6 +586,7 @@ void SceneRendererPSP::_apply_light(const Draw &p_draw) {
 		}
 	}
 
+	applied_light = common ? instance->layers : 0;
 	sceGuEnable(GU_LIGHTING);
 	const uint32_t base = has_colors ? 0xFFFFFFFF : GuContext::pack_color(albedo);
 	const Color tint = has_colors ? albedo : Color(1, 1, 1, 1);
@@ -595,13 +631,38 @@ static int vertex_stride(int p_vertex_type) {
 	return 12 + ((p_vertex_type & GU_TEXTURE_32BITF) ? 8 : 0) + ((p_vertex_type & GU_COLOR_8888) == GU_COLOR_8888 ? 4 : 0) + ((p_vertex_type & GU_NORMAL_8BIT) ? 4 : 0);
 }
 
-// The GE only clips at the near plane. A triangle with a corner outside of its 4096 x 4096 pixels of drawing
-// space vanishes as a whole, which happens to everything large that passes the camera. Cuts those triangles.
+// Decides what of a surface is drawn: skips the parts outside of the screen, and cuts what the GE can't draw.
+// It only clips at the near plane: a triangle with a corner outside of its 4096 x 4096 pixels of drawing space
+// vanishes as a whole, which happens to everything large that passes the camera.
 // Returns false if the surface can be drawn as it is.
 bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform, const void *p_vertices, int p_vertex_type) {
 	const MeshStoragePSP::Surface3D &surface = *p_draw.surface;
 	if (surface.primitive != GU_TRIANGLES) {
 		return false;
+	}
+	const bool split = !surface.clusters.is_empty();
+	{
+		// Most things are small and not at the edge. A sphere around them tells, without calculating the matrix below.
+		const Vector3 half = p_draw.aabb->size * 0.5f;
+		const Vector3 center = p_transform.xform(p_draw.aabb->position + half);
+		const Basis &b = p_transform.basis;
+		// At least as long as what the basis makes of any direction.
+		float scale_squared = 0.0f;
+		for (int row = 0; row < 3; row++) {
+			scale_squared += b.rows[row].length_squared();
+		}
+		const float radius_squared = half.length_squared() * scale_squared;
+		bool inside = true;
+		for (const float *p : split ? inside_screen : inside_guard) {
+			const float distance = p[0] * center.x + p[1] * center.y + p[2] * center.z + p[3];
+			if (distance < 0.0f || distance * distance < radius_squared) {
+				inside = false;
+				break;
+			}
+		}
+		if (inside) {
+			return false;
+		}
 	}
 	// From the mesh to clip space.
 	const Transform3D model_view = view * p_transform;
@@ -616,43 +677,51 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 	}
 	static constexpr int PLANES = 5;
 	float planes[PLANES][4]; // Positive inside.
+	float screen[PLANES][4]; // The same for what is visible.
 	for (int i = 0; i < 4; i++) {
-		planes[0][i] = m[3][i] + m[2][i];
+		planes[0][i] = screen[0][i] = m[3][i] + m[2][i];
 		planes[1][i] = m[3][i] * guard_x + m[0][i];
 		planes[2][i] = m[3][i] * guard_x - m[0][i];
 		planes[3][i] = m[3][i] * guard_y + m[1][i];
 		planes[4][i] = m[3][i] * guard_y - m[1][i];
+		screen[1][i] = m[3][i] + m[0][i];
+		screen[2][i] = m[3][i] - m[0][i];
+		screen[3][i] = m[3][i] + m[1][i];
+		screen[4][i] = m[3][i] - m[1][i];
 	}
-	const Vector3 half = p_draw.aabb->size * 0.5f;
-	const Vector3 center = p_draw.aabb->position + half;
-	bool inside = true;
-	for (const float *p : planes) {
-		if (p[0] * center.x + p[1] * center.y + p[2] * center.z + p[3] < Math::abs(p[0]) * half.x + Math::abs(p[1]) * half.y + Math::abs(p[2]) * half.z) {
-			inside = false;
-			break;
+	// 1: completely inside, -1: completely outside, 0: neither.
+	const auto test = [](const float(&p_planes)[PLANES][4], const Vector3 &p_center, const Vector3 &p_half) {
+		int result = 1;
+		for (const float *p : p_planes) {
+			const float distance = p[0] * p_center.x + p[1] * p_center.y + p[2] * p_center.z + p[3];
+			const float radius = Math::abs(p[0]) * p_half.x + Math::abs(p[1]) * p_half.y + Math::abs(p[2]) * p_half.z;
+			if (distance < -radius) {
+				return -1;
+			}
+			if (distance < radius) {
+				result = 0;
+			}
 		}
-	}
-	if (inside) {
+		return result;
+	};
+	const uint32_t count = surface.indices ? surface.index_count : surface.vertex_count;
+	MeshStoragePSP::Cluster whole;
+	whole.half = p_draw.aabb->size * 0.5f;
+	whole.center = p_draw.aabb->position + whole.half;
+	whole.count = count - count % 3;
+	if (test(split ? screen : planes, whole.center, whole.half) == 1) {
 		return false;
 	}
 
 	const int stride = vertex_stride(p_vertex_type);
 	const uint8_t *data = (const uint8_t *)p_vertices;
-	clip_codes.resize(surface.vertex_count);
-	uint8_t any = 0;
-	for (uint32_t i = 0; i < surface.vertex_count; i++) {
-		const float *v = (const float *)(data + (i + 1) * stride - 12);
-		uint8_t code = 0;
-		for (int j = 0; j < PLANES; j++) {
-			const float *p = planes[j];
-			code |= (p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3] < 0.0f) << j;
+	const auto add_run = [this](uint32_t p_start, uint32_t p_count) {
+		if (!clip_runs.is_empty() && clip_runs[clip_runs.size() - 1].start + clip_runs[clip_runs.size() - 1].count == p_start) {
+			clip_runs[clip_runs.size() - 1].count += p_count;
+		} else {
+			clip_runs.push_back({ p_start, p_count });
 		}
-		clip_codes[i] = code;
-		any |= code;
-	}
-	if (!any) {
-		return false;
-	}
+	};
 
 	struct Vertex {
 		float position[3];
@@ -667,117 +736,151 @@ bool SceneRendererPSP::_clip(const Draw &p_draw, const Transform3D &p_transform,
 	const bool has_color = (p_vertex_type & GU_COLOR_8888) == GU_COLOR_8888;
 	const bool has_normal = p_vertex_type & GU_NORMAL_8BIT;
 
+	// Neighboring triangles share corners. Which planes each is outside of: those of the guard band, then those of the screen.
+	struct Tested {
+		uint32_t corner;
+		uint32_t code;
+	};
+	static constexpr uint32_t TESTED = 64;
+	Tested tested[TESTED];
+	for (Tested &t : tested) {
+		t.corner = UINT32_MAX;
+	}
+
 	clip_runs.clear();
 	clip_vertices.clear();
-	const uint32_t count = surface.indices ? surface.index_count : surface.vertex_count;
-	uint32_t run_start = 0;
-	for (uint32_t i = 0; i + 2 < count; i += 3) {
-		uint32_t corners[3];
-		for (int j = 0; j < 3; j++) {
-			corners[j] = surface.indices ? surface.indices[i + j] : i + j;
-		}
-		const uint8_t c0 = clip_codes[corners[0]];
-		const uint8_t c1 = clip_codes[corners[1]];
-		const uint8_t c2 = clip_codes[corners[2]];
-		// The GE may drop what is completely outside.
-		if (!(c0 | c1 | c2) || (c0 & c1 & c2)) {
-			continue;
-		}
-		if (i > run_start) {
-			clip_runs.push_back({ run_start, i - run_start });
-		}
-		run_start = i + 3;
-
-		Vertex buffers[2][3 + PLANES];
-		Vertex *polygon = buffers[0];
-		Vertex *next = buffers[1];
-		int size = 3;
-		for (int j = 0; j < 3; j++) {
-			const uint8_t *source = data + corners[j] * stride;
-			Vertex &v = polygon[j];
-			v = Vertex();
-			if (has_uv) {
-				memcpy(v.uv, source, 8);
-				source += 8;
-			}
-			if (has_color) {
-				for (int k = 0; k < 4; k++) {
-					v.color[k] = source[k];
-				}
-				source += 4;
-			}
-			if (has_normal) {
-				for (int k = 0; k < 3; k++) {
-					v.normal[k] = ((const int8_t *)source)[k];
-				}
-				source += 4;
-			}
-			memcpy(v.position, source, 12);
-		}
-		for (int j = 0; j < PLANES && size; j++) {
-			if (!((c0 | c1 | c2) & (1 << j))) {
+	const uint32_t cluster_count = split ? surface.clusters.size() : 1;
+	for (uint32_t c = 0; c < cluster_count; c++) {
+		const MeshStoragePSP::Cluster &cluster = split ? surface.clusters[c] : whole;
+		if (split) {
+			if (test(screen, cluster.center, cluster.half) == -1) {
 				continue;
 			}
-			const float *p = planes[j];
-			for (int k = 0; k < size; k++) {
-				const float *v = polygon[k].position;
-				polygon[k].distance = p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3];
+			if (test(planes, cluster.center, cluster.half) == 1) {
+				add_run(cluster.start, cluster.count);
+				continue;
 			}
-			int kept = 0;
-			for (int k = 0; k < size; k++) {
-				const Vertex &a = polygon[k];
-				const Vertex &b = polygon[(k + 1) % size];
-				if (a.distance >= 0.0f) {
-					next[kept++] = a;
+		}
+		for (uint32_t i = cluster.start; i < cluster.start + cluster.count; i += 3) {
+			uint32_t corners[3];
+			uint32_t any = 0;
+			uint32_t all = 0xFFFF;
+			for (int j = 0; j < 3; j++) {
+				const uint32_t corner = surface.indices ? surface.indices[i + j] : i + j;
+				corners[j] = corner;
+				Tested &known = tested[corner % TESTED];
+				if (known.corner != corner) {
+					const float *v = (const float *)(data + (corner + 1) * stride - 12);
+					const float x = m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2] + m[0][3];
+					const float y = m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2] + m[1][3];
+					const float z = m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2] + m[2][3];
+					const float w = m[3][0] * v[0] + m[3][1] * v[1] + m[3][2] * v[2] + m[3][3];
+					const float wide = w * guard_x;
+					const float high = w * guard_y;
+					known.corner = corner;
+					known.code = (z < -w) | (x < -wide) << 1 | (x > wide) << 2 | (y < -high) << 3 | (y > high) << 4 |
+							(x < -w) << 5 | (x > w) << 6 | (y < -w) << 7 | (y > w) << 8;
 				}
-				if ((a.distance >= 0.0f) != (b.distance >= 0.0f)) {
-					// Always from the inside, so that neighbors get the very same point.
-					const Vertex &from = a.distance >= 0.0f ? a : b;
-					const Vertex &to = a.distance >= 0.0f ? b : a;
-					const float t = from.distance / (from.distance - to.distance);
-					Vertex &v = next[kept++];
-					for (int f = 0; f < FLOATS; f++) {
-						((float *)&v)[f] = ((const float *)&from)[f] + (((const float *)&to)[f] - ((const float *)&from)[f]) * t;
-					}
-				}
+				any |= known.code;
+				all &= known.code;
 			}
-			SWAP(polygon, next);
-			size = kept;
-		}
-		if (size < 3 || clip_vertices.size() + (size - 2) * 3 * stride > MAX_BYTES) {
-			continue;
-		}
-		uint32_t at = clip_vertices.size();
-		clip_vertices.resize(at + (size - 2) * 3 * stride);
-		uint8_t *out = clip_vertices.ptr() + at;
-		for (int j = 1; j + 1 < size; j++) {
-			for (const int k : { 0, j, j + 1 }) {
-				const Vertex &v = polygon[k];
+			// With all corners beyond the same edge, nothing of it is on the screen.
+			if (all) {
+				continue;
+			}
+			const uint32_t outside = any & ((1 << PLANES) - 1);
+			if (!outside) {
+				add_run(i, 3);
+				continue;
+			}
+
+			Vertex buffers[2][3 + PLANES];
+			Vertex *polygon = buffers[0];
+			Vertex *next = buffers[1];
+			int size = 3;
+			for (int j = 0; j < 3; j++) {
+				const uint8_t *source = data + corners[j] * stride;
+				Vertex &v = polygon[j];
+				v = Vertex();
 				if (has_uv) {
-					memcpy(out, v.uv, 8);
-					out += 8;
+					memcpy(v.uv, source, 8);
+					source += 8;
 				}
 				if (has_color) {
-					for (int f = 0; f < 4; f++) {
-						out[f] = (uint8_t)(v.color[f] + 0.5f);
+					for (int k = 0; k < 4; k++) {
+						v.color[k] = source[k];
 					}
-					out += 4;
+					source += 4;
 				}
 				if (has_normal) {
-					for (int f = 0; f < 3; f++) {
-						((int8_t *)out)[f] = (int8_t)v.normal[f];
+					for (int k = 0; k < 3; k++) {
+						v.normal[k] = ((const int8_t *)source)[k];
 					}
-					out[3] = 0;
-					out += 4;
+					source += 4;
 				}
-				memcpy(out, v.position, 12);
-				out += 12;
+				memcpy(v.position, source, 12);
+			}
+			for (int j = 0; j < PLANES && size; j++) {
+				if (!(outside & (1 << j))) {
+					continue;
+				}
+				const float *p = planes[j];
+				for (int k = 0; k < size; k++) {
+					const float *v = polygon[k].position;
+					polygon[k].distance = p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3];
+				}
+				int kept = 0;
+				for (int k = 0; k < size; k++) {
+					const Vertex &a = polygon[k];
+					const Vertex &b = polygon[(k + 1) % size];
+					if (a.distance >= 0.0f) {
+						next[kept++] = a;
+					}
+					if ((a.distance >= 0.0f) != (b.distance >= 0.0f)) {
+						// Always from the inside, so that neighbors get the very same point.
+						const Vertex &from = a.distance >= 0.0f ? a : b;
+						const Vertex &to = a.distance >= 0.0f ? b : a;
+						const float t = from.distance / (from.distance - to.distance);
+						Vertex &v = next[kept++];
+						for (int f = 0; f < FLOATS; f++) {
+							((float *)&v)[f] = ((const float *)&from)[f] + (((const float *)&to)[f] - ((const float *)&from)[f]) * t;
+						}
+					}
+				}
+				SWAP(polygon, next);
+				size = kept;
+			}
+			if (size < 3 || clip_vertices.size() + (size - 2) * 3 * stride > MAX_BYTES) {
+				continue;
+			}
+			uint32_t at = clip_vertices.size();
+			clip_vertices.resize(at + (size - 2) * 3 * stride);
+			uint8_t *out = clip_vertices.ptr() + at;
+			for (int j = 1; j + 1 < size; j++) {
+				for (const int k : { 0, j, j + 1 }) {
+					const Vertex &v = polygon[k];
+					if (has_uv) {
+						memcpy(out, v.uv, 8);
+						out += 8;
+					}
+					if (has_color) {
+						for (int f = 0; f < 4; f++) {
+							out[f] = (uint8_t)(v.color[f] + 0.5f);
+						}
+						out += 4;
+					}
+					if (has_normal) {
+						for (int f = 0; f < 3; f++) {
+							((int8_t *)out)[f] = (int8_t)v.normal[f];
+						}
+						out[3] = 0;
+						out += 4;
+					}
+					memcpy(out, v.position, 12);
+					out += 12;
+				}
 			}
 		}
-	}
-	const uint32_t end = count - count % 3;
-	if (end > run_start) {
-		clip_runs.push_back({ run_start, end - run_start });
 	}
 	return true;
 }
@@ -923,67 +1026,48 @@ void SceneRendererPSP::_draw_lightmaps() {
 	}
 }
 
-void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_camera, RID p_scenario, RID p_viewport, Size2 p_viewport_size, uint32_t p_jitter_phase_count, float p_mesh_lod_threshold, RID p_shadow_atlas, float p_window_output_max_value, RenderingServerTypes::RenderInfo *r_render_info) {
-	const Ref<RenderSceneBuffersPSP> buffers = p_render_buffers;
-	ERR_FAIL_COND(buffers.is_null());
-	TextureStoragePSP *storage = TextureStoragePSP::get_singleton();
-	TextureStoragePSP::RenderTarget *rt = storage->get_render_target(buffers->render_target);
-	const Scenario *scenario = scenarios.get_or_null(p_scenario);
-	camera = cameras.get_or_null(p_camera);
-	if (!rt || !scenario || !camera || !storage->render_target_prepare(rt)) {
-		return;
-	}
-	gu = GuContext::get_singleton();
-
-	// Environment.
-	RID env = camera->environment.is_valid() ? camera->environment : (scenario->environment.is_valid() ? scenario->environment : scenario->fallback_environment);
+// Returns the color behind everything.
+Color SceneRendererPSP::_setup_environment(RID p_environment, bool &r_has_background) {
+	Color result;
 	ambient = Color(0, 0, 0);
 	fog_enabled = false;
-	if (environments.is_environment(env)) {
-		const RSE::EnvironmentBG background = environments.environment_get_background(env);
-		const Color bg_color = to_srgb(to_linear(environments.environment_get_bg_color(env), environments.environment_get_bg_energy_multiplier(env)));
-		if (background == RSE::ENV_BG_COLOR && rt->clear_requested) {
-			rt->clear_color = bg_color;
+	if (environments.is_environment(p_environment)) {
+		const RSE::EnvironmentBG background = environments.environment_get_background(p_environment);
+		const Color bg_color = to_srgb(to_linear(environments.environment_get_bg_color(p_environment), environments.environment_get_bg_energy_multiplier(p_environment)));
+		if (background == RSE::ENV_BG_COLOR) {
+			r_has_background = true;
+			result = bg_color;
 		}
-		const RSE::EnvironmentAmbientSource source = environments.environment_get_ambient_source(env);
-		const float energy = environments.environment_get_ambient_light_energy(env);
+		const RSE::EnvironmentAmbientSource source = environments.environment_get_ambient_source(p_environment);
+		const float energy = environments.environment_get_ambient_light_energy(p_environment);
 		if (source == RSE::ENV_AMBIENT_SOURCE_BG && background == RSE::ENV_BG_COLOR) {
 			ambient = to_linear(bg_color, energy);
 		} else if (source != RSE::ENV_AMBIENT_SOURCE_DISABLED) {
-			ambient = to_linear(environments.environment_get_ambient_light(env), energy);
+			ambient = to_linear(environments.environment_get_ambient_light(p_environment), energy);
 		}
-		if (environments.environment_get_fog_enabled(env)) {
+		if (environments.environment_get_fog_enabled(p_environment)) {
 			fog_enabled = true;
-			fog_color = GuContext::pack_color(to_srgb(to_linear(environments.environment_get_fog_light_color(env), environments.environment_get_fog_light_energy(env)))) & 0xFFFFFF;
-			if (environments.environment_get_fog_mode(env) == RSE::ENV_FOG_MODE_DEPTH) {
-				fog_begin = environments.environment_get_fog_depth_begin(env);
-				fog_end = environments.environment_get_fog_depth_end(env);
+			fog_color = GuContext::pack_color(to_srgb(to_linear(environments.environment_get_fog_light_color(p_environment), environments.environment_get_fog_light_energy(p_environment)))) & 0xFFFFFF;
+			if (environments.environment_get_fog_mode(p_environment) == RSE::ENV_FOG_MODE_DEPTH) {
+				fog_begin = environments.environment_get_fog_depth_begin(p_environment);
+				fog_end = environments.environment_get_fog_depth_end(p_environment);
 			} else {
 				// The GE's fog is linear. Same slope at the start as the exponential one.
 				fog_begin = 0.0f;
-				fog_end = 1.5f / MAX(environments.environment_get_fog_density(env), 0.0001f);
+				fog_end = 1.5f / MAX(environments.environment_get_fog_density(p_environment), 0.0001f);
 			}
 			if (fog_end <= fog_begin) {
 				fog_end = fog_begin + 0.01f;
 			}
 		}
 	}
+	return result;
+}
 
-	storage->render_target_do_clear_request(buffers->render_target);
-	Rect2i rect;
-	if (rt->on_screen) {
-		gu->set_target(gu->get_back_buffer());
-		rect = Rect2i(rt->screen_position, rt->size);
-	} else {
-		gu->set_target(rt->gu);
-		rect = Rect2i(Point2i(), rt->size);
-	}
-	if (!gu->begin_3d(rect)) {
-		return;
-	}
-
+// Draws what the camera sees.
+void SceneRendererPSP::_render(const Scenario *p_scenario, Size2i p_size) {
 	// Camera.
-	const float aspect = (float)rt->size.x / rt->size.y;
+	const float aspect = (float)p_size.x / p_size.y;
 	switch (camera->type) {
 		case Camera::PERSPECTIVE:
 			projection.set_perspective(camera->fov, aspect, camera->z_near, camera->z_far, !camera->vertical_aspect);
@@ -997,8 +1081,34 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 	}
 	view = camera->transform.affine_inverse();
 	// The screen is in the middle of the drawing space, a viewport somewhere on the screen. With some distance to the edge.
-	guard_x = MAX((2048 - 480 / 2) * 0.9f / (rt->size.x * 0.5f), 1.0f);
-	guard_y = MAX((2048 - 272 / 2) * 0.9f / (rt->size.y * 0.5f), 1.0f);
+	guard_x = MAX((2048 - 480 / 2) * 0.9f / (p_size.x * 0.5f), 1.0f);
+	guard_y = MAX((2048 - 272 / 2) * 0.9f / (p_size.y * 0.5f), 1.0f);
+	for (int i = 0; i < 4; i++) {
+		float rows[4];
+		for (int row = 0; row < 4; row++) {
+			rows[row] = i == 3 ? projection.columns[3][row] : 0.0f;
+			for (int k = 0; k < 3; k++) {
+				rows[row] += projection.columns[k][row] * (i == 3 ? view.origin[k] : view.basis.rows[k][i]);
+			}
+		}
+		inside_screen[0][i] = inside_guard[0][i] = rows[3] + rows[2];
+		for (int axis = 0; axis < 2; axis++) {
+			const float guard = rows[3] * (axis ? guard_y : guard_x);
+			inside_screen[1 + axis * 2][i] = rows[3] + rows[axis];
+			inside_screen[2 + axis * 2][i] = rows[3] - rows[axis];
+			inside_guard[1 + axis * 2][i] = guard + rows[axis];
+			inside_guard[2 + axis * 2][i] = guard - rows[axis];
+		}
+	}
+	for (float(*list)[4] : { inside_screen, inside_guard }) {
+		for (int i = 0; i < 5; i++) {
+			float *p = list[i];
+			const float scale = 1.0f / MAX(Math::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), 1e-9f);
+			for (int k = 0; k < 4; k++) {
+				p[k] *= scale;
+			}
+		}
+	}
 	const Vector<Plane> planes = projection.get_projection_planes(camera->transform);
 	for (int i = 0; i < 6; i++) {
 		frustum[i] = planes[i];
@@ -1010,17 +1120,20 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 	transparent.clear();
 	lights.clear();
 	lightmaps.clear();
-	for (Instance *instance : scenario->instances) {
+	reflecting.clear();
+	for (Instance *instance : p_scenario->instances) {
 		if (instance->visible) {
 			if (instance->base_type == RSE::INSTANCE_LIGHT) {
 				lights.push_back(instance);
 			} else if (instance->base_type == RSE::INSTANCE_LIGHTMAP) {
 				lightmaps.push_back(instance);
+			} else if (instance->reflection && instance->reflection->ready) {
+				reflecting.push_back(instance);
 			}
 		}
 	}
 	MeshStoragePSP *meshes = MeshStoragePSP::get_singleton();
-	for (Instance *instance : scenario->instances) {
+	for (Instance *instance : p_scenario->instances) {
 		if (!instance->visible || !(instance->layers & camera->cull_mask) || instance->transparency >= 1.0f) {
 			continue;
 		}
@@ -1077,14 +1190,58 @@ void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buf
 		_draw(*draw);
 	}
 	_draw_lightmaps();
+	if (!rendering_probe) {
+		for (const Draw *draw : opaque) {
+			_draw_reflection(*draw, false);
+		}
+	}
 	applied_material = nullptr; // A faded instance may share its material with an opaque one.
 	for (const Draw *draw : transparent) {
 		_draw(*draw);
+		if (!rendering_probe) {
+			_draw_reflection(*draw, true);
+		}
 	}
+}
+
+void SceneRendererPSP::render_camera(const Ref<RenderSceneBuffers> &p_render_buffers, RID p_camera, RID p_scenario, RID p_viewport, Size2 p_viewport_size, uint32_t p_jitter_phase_count, float p_mesh_lod_threshold, RID p_shadow_atlas, float p_window_output_max_value, RenderingServerTypes::RenderInfo *r_render_info) {
+	const Ref<RenderSceneBuffersPSP> buffers = p_render_buffers;
+	ERR_FAIL_COND(buffers.is_null());
+	TextureStoragePSP *storage = TextureStoragePSP::get_singleton();
+	TextureStoragePSP::RenderTarget *rt = storage->get_render_target(buffers->render_target);
+	const Scenario *scenario = scenarios.get_or_null(p_scenario);
+	camera = cameras.get_or_null(p_camera);
+	if (!rt || !scenario || !camera || !storage->render_target_prepare(rt)) {
+		return;
+	}
+	gu = GuContext::get_singleton();
+
+	RID env = camera->environment.is_valid() ? camera->environment : (scenario->environment.is_valid() ? scenario->environment : scenario->fallback_environment);
+	bool has_background = false;
+	const Color background_color = _setup_environment(env, has_background);
+	if (has_background && rt->clear_requested) {
+		rt->clear_color = background_color;
+	}
+
+	storage->render_target_do_clear_request(buffers->render_target);
+	Rect2i rect;
+	if (rt->on_screen) {
+		gu->set_target(gu->get_back_buffer());
+		rect = Rect2i(rt->screen_position, rt->size);
+	} else {
+		gu->set_target(rt->gu);
+		rect = Rect2i(Point2i(), rt->size);
+	}
+	if (!gu->begin_3d(rect)) {
+		return;
+	}
+
+	_render(scenario, rt->size);
 	gu->end_3d();
 
 	if (r_render_info) {
 		r_render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME] = draws.size();
+		r_render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME] = gu->get_vertices_drawn() / 3;
 		r_render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME] = gu->get_batches_drawn();
 	}
 }

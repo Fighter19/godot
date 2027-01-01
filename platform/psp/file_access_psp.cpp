@@ -32,7 +32,79 @@
 
 #include "os_psp.h"
 
+#include <malloc.h>
+#include <cstring>
+#include <psputils.h>
+#include <pspthreadman.h>
 #include <pspiofilemgr.h>
+
+static struct Prefetch {
+	char path[280] = {};
+	uint8_t *data = nullptr;
+	uint32_t size = 0;
+	volatile uint32_t ready = 0; // Bytes at data that are valid.
+	volatile bool stop = false;
+	int thread = -1;
+} prefetch;
+
+static int prefetch_thread(SceSize, void *) {
+	// Small enough that the main thread never waits long for a read of its own.
+	static constexpr uint32_t STEP = 32 * 1024;
+	const int file = sceIoOpen(prefetch.path, PSP_O_RDONLY, 0);
+	while (file >= 0 && !prefetch.stop && prefetch.ready < prefetch.size) {
+		const int n = sceIoRead(file, prefetch.data + prefetch.ready, MIN(STEP, prefetch.size - prefetch.ready));
+		if (n <= 0) {
+			break; // The console was suspended, for example. The rest is read when it is needed.
+		}
+		prefetch.ready = prefetch.ready + n;
+	}
+	if (file >= 0) {
+		sceIoClose(file);
+	}
+	return 0;
+}
+
+void FileAccessPSP::start_prefetch(const char *p_path, uint32_t p_min_free) {
+	SceIoStat st = {};
+	if (sceIoGetstat(p_path, &st) < 0 || st.st_size <= 0 || (uint64_t)st.st_size > 64 * 1024 * 1024) {
+		return;
+	}
+	const uint32_t size = (uint32_t)st.st_size;
+	void *probe = memalign(64, size + p_min_free);
+	if (!probe) {
+		return; // A PSP-1000, or a large game.
+	}
+	::free(probe);
+	prefetch.data = (uint8_t *)memalign(64, (size + 63) & ~63);
+	if (!prefetch.data) {
+		return;
+	}
+	// The reads bypass the CPU's cache, which must not write over them later.
+	sceKernelDcacheWritebackInvalidateRange(prefetch.data, (size + 63) & ~63);
+	strncpy(prefetch.path, p_path, sizeof(prefetch.path) - 1);
+	prefetch.size = size;
+	// Above the main thread (32), it mostly waits for the Memory Stick.
+	prefetch.thread = sceKernelCreateThread("godot prefetch", prefetch_thread, 0x18, 0x1000, PSP_THREAD_ATTR_USER, nullptr);
+	if (prefetch.thread < 0 || sceKernelStartThread(prefetch.thread, 0, nullptr) < 0) {
+		stop_prefetch();
+	}
+}
+
+bool FileAccessPSP::stop_prefetch() {
+	if (!prefetch.data) {
+		return false;
+	}
+	prefetch.stop = true;
+	if (prefetch.thread >= 0) {
+		sceKernelWaitThreadEnd(prefetch.thread, nullptr);
+		sceKernelDeleteThread(prefetch.thread);
+		prefetch.thread = -1;
+	}
+	prefetch.ready = 0;
+	::free(prefetch.data);
+	prefetch.data = nullptr;
+	return true;
+}
 
 bool FileAccessPSP::_seek_fd(int64_t p_position) const {
 	if (fd_position == p_position) {
@@ -49,6 +121,18 @@ bool FileAccessPSP::_seek_fd(int64_t p_position) const {
 }
 
 int FileAccessPSP::_read(uint8_t *p_dst, uint32_t p_size) const {
+	if (prefetched) {
+		const uint32_t size = MIN((uint64_t)p_size, length - position);
+		if (prefetch.data && position + size <= prefetch.ready) {
+			memcpy(p_dst, prefetch.data + position, size);
+			fd_position = position; // As if it had been read from there.
+			return size;
+		}
+		if (fd < 0) {
+			fd = sceIoOpen(path.utf8().get_data(), PSP_O_RDONLY, 0777);
+		}
+		fd_position = -1;
+	}
 	int result = _seek_fd(position) ? sceIoRead(fd, p_dst, p_size) : -1;
 	if (result < 0) {
 		// Suspending the console invalidates open files, even if it resumes right away. The
@@ -107,6 +191,19 @@ Error FileAccessPSP::open_internal(const String &p_path, int p_mode_flags) {
 	}
 
 	const CharString cs = path.utf8();
+	if (p_mode_flags == READ && prefetch.data && strcmp(cs.get_data(), prefetch.path) == 0) {
+		prefetched = true;
+		flags = p_mode_flags;
+		length = prefetch.size;
+		position = 0;
+		fd_position = -1;
+		buffer_start = 0;
+		buffer_size = 0;
+		buffer_dirty = false;
+		eof = false;
+		last_error = OK;
+		return OK;
+	}
 	SceIoStat st = {};
 	const bool exists = sceIoGetstat(cs.get_data(), &st) >= 0;
 	if (exists && FIO_S_ISDIR(st.st_mode)) {
@@ -138,6 +235,7 @@ Error FileAccessPSP::open_internal(const String &p_path, int p_mode_flags) {
 }
 
 void FileAccessPSP::_close() {
+	prefetched = false;
 	if (fd >= 0) {
 		_flush_buffer();
 		sceIoClose(fd);
@@ -150,19 +248,19 @@ void FileAccessPSP::_close() {
 }
 
 void FileAccessPSP::seek(uint64_t p_position) {
-	ERR_FAIL_COND_MSG(fd < 0, "File must be opened before use.");
+	ERR_FAIL_COND_MSG(!is_open(), "File must be opened before use.");
 	position = p_position;
 	eof = false;
 }
 
 void FileAccessPSP::seek_end(int64_t p_position) {
-	ERR_FAIL_COND_MSG(fd < 0, "File must be opened before use.");
+	ERR_FAIL_COND_MSG(!is_open(), "File must be opened before use.");
 	position = MAX((int64_t)0, (int64_t)length + p_position);
 	eof = false;
 }
 
 uint64_t FileAccessPSP::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
-	ERR_FAIL_COND_V_MSG(fd < 0, -1, "File must be opened before use.");
+	ERR_FAIL_COND_V_MSG(!is_open(), -1, "File must be opened before use.");
 	ERR_FAIL_COND_V(!p_dst && p_length > 0, -1);
 
 	if (buffer_dirty && !_flush_buffer()) {
@@ -222,18 +320,18 @@ uint64_t FileAccessPSP::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
 }
 
 Error FileAccessPSP::resize(int64_t p_length) {
-	ERR_FAIL_COND_V_MSG(fd < 0, FAILED, "File must be opened before use.");
+	ERR_FAIL_COND_V_MSG(!is_open(), FAILED, "File must be opened before use.");
 	// sceIo has no truncate for an open file.
 	return ERR_UNAVAILABLE;
 }
 
 void FileAccessPSP::flush() {
-	ERR_FAIL_COND_MSG(fd < 0, "File must be opened before use.");
+	ERR_FAIL_COND_MSG(!is_open(), "File must be opened before use.");
 	_flush_buffer();
 }
 
 bool FileAccessPSP::store_buffer(const uint8_t *p_src, uint64_t p_length) {
-	ERR_FAIL_COND_V_MSG(fd < 0, false, "File must be opened before use.");
+	ERR_FAIL_COND_V_MSG(!is_open(), false, "File must be opened before use.");
 	ERR_FAIL_COND_V(!p_src && p_length > 0, false);
 	ERR_FAIL_COND_V_MSG(!(flags & WRITE), false, "File was not opened for writing.");
 

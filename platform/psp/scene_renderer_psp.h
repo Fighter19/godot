@@ -72,6 +72,7 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	};
 
 	struct Instance;
+	struct Reflection;
 	struct Scenario {
 		RID environment;
 		RID fallback_environment;
@@ -105,6 +106,21 @@ class SceneRendererPSP : public RenderingMethodPSP {
 		Color probe_ambient;
 		Color probe_diffuse;
 		Vector3 probe_direction;
+
+		Reflection *reflection = nullptr; // Of reflection probes.
+	};
+
+	// What a reflection probe sees, in every direction: a sphere map. Up is in the middle, down at the edge.
+	// Smaller and smoother ones for rough materials follow.
+	struct Reflection {
+		static constexpr int LEVELS = 5; // 128 to 8 pixels.
+		static constexpr int LOG2_SIZE = 7;
+		uint8_t *memory = nullptr;
+		GuTexture levels[LEVELS];
+		bool ready = false;
+		int next_face = 0; // 6: done.
+		uint32_t version = 0;
+		Color average; // Linear.
 	};
 
 	struct Draw {
@@ -140,13 +156,13 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	LocalVector<Draw *> transparent;
 	LocalVector<Instance *> lights;
 	LocalVector<Instance *> lightmaps;
+	LocalVector<Instance *> reflecting; // Probes of the scenario that have a picture.
 	struct Run {
 		uint32_t start;
 		uint32_t count;
 	};
-	LocalVector<Run> clip_runs; // Triangles that need no clipping.
+	LocalVector<Run> clip_runs; // What is drawn as it is.
 	LocalVector<uint8_t> clip_vertices; // The pieces of those that do.
-	LocalVector<uint8_t> clip_codes;
 
 	// The frame being drawn.
 	GuContext *gu = nullptr;
@@ -160,12 +176,16 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	Projection projection;
 	Transform3D view;
 	float guard_x = 1.0f; // How far vertices may be outside of the screen, in half screens.
+	// In world space, positive inside and with a normal of length 1. What is inside of them needs no clipping.
+	float inside_screen[5][4] = {};
+	float inside_guard[5][4] = {};
 	float guard_y = 1.0f;
 
 	// What the GE has.
 	const MaterialStoragePSP::Material *applied_material = nullptr;
 	const GuTexture *applied_texture = nullptr;
 	int applied_fog = -1;
+	uint32_t applied_light = 0; // The layers of what was lit, if only by lights that are the same for everything.
 
 	void _instance_leave_scenario(Instance *p_instance);
 	bool _is_visible(const Transform3D &p_transform, const AABB &p_aabb) const;
@@ -181,8 +201,28 @@ class SceneRendererPSP : public RenderingMethodPSP {
 	void _draw_surface(const MeshStoragePSP::Surface3D &p_surface, const void *p_vertices, int p_vertex_type, bool p_clipped);
 	void _draw(const Draw &p_draw);
 	void _draw_lightmaps();
+	void _render(const Scenario *p_scenario, Size2i p_size);
+	Color _setup_environment(RID p_environment, bool &r_has_background);
+
+	// Reflections, in scene_reflections_psp.cpp.
+	LocalVector<Instance *> probes;
+	void *face_memory = nullptr; // Video memory that a probe's picture is drawn to.
+	GuTarget face_target;
+	Instance *face_probe = nullptr; // Whose picture was drawn in the last frame.
+	bool rendering_probe = false;
+	void _update_probe_instance(Instance *p_instance);
+	void _free_reflection(Instance *p_instance);
+	void _read_face();
+	void _render_face(Instance *p_probe);
+	static void _blur_reflection(Reflection *p_reflection, bool p_smooth);
+	const Instance *_find_probe(const Instance *p_instance, const Vector3 &p_point) const;
+	static bool _is_reflecting(const Draw &p_draw);
+	const Instance *_get_draw_probe(const Draw &p_draw) const;
+	void _draw_reflection(const Draw &p_draw, bool p_transparent);
 
 public:
+	virtual void render_probes() override;
+
 	virtual RID camera_allocate() override { return cameras.allocate_rid(); }
 	virtual void camera_initialize(RID p_rid) override { cameras.initialize_rid(p_rid); }
 	virtual void camera_set_perspective(RID p_camera, float p_fovy_degrees, float p_z_near, float p_z_far) override;

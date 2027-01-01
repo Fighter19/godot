@@ -35,7 +35,7 @@ lavapipe is enough.
 
 ## What does not, and what to do instead
 
-- **Shaders** of your own, normal maps, reflections, roughness, screen effects: bake them into textures or
+- **Shaders** of your own, normal maps, screen space effects: bake them into textures or
   vertex colours. Only the render modes and some properties of materials reach the GE.
 - **Skeletons and blend shapes:** build characters from rigid parts and rotate those. The pets of the garden
   do it in a script, `AnimationPlayer` works too.
@@ -43,16 +43,47 @@ lavapipe is enough.
 - **Sky resources:** a dome mesh with an unshaded material and fog disabled.
 - **3D physics and navigation** are not compiled in, they are too slow for this CPU. The garden stores
   heights in a grid, and circles to walk around.
-- **`GPUParticles3D`, decals and reflection probes** are left out. `CPUParticles3D`, `Sprite3D` and `Label3D` work, but
+- **`GPUParticles3D` and decals** are left out. `CPUParticles3D`, `Sprite3D` and `Label3D` work, but
   each is an object of its own. A MultiMesh of billboards is faster for many small things, see [`fx.gd`](garden/scripts/fx.gd).
 - **Mipmaps** are not used, so detailed textures flicker far away. Fog and soft textures hide it.
 - **Large triangles near the camera** are cut by the CPU, as the GE drops any triangle with a corner too far outside of
-  the screen. This only costs time for meshes that reach past the camera, so split large levels into several meshes.
+  the screen. Surfaces of more than 128 triangles are divided into groups of 64 when they load: groups out of view are
+  skipped, and only those at the edge are cut. One large mesh for a level is fine.
 - **Reading a mesh back** (`surface_get_arrays()`) returns nothing on the console for surfaces with more
   than 64 vertices. They only stay in memory in the GE's format. Use `ArrayMesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE`
   for meshes you want to read or change.
 - **Light adds up in sRGB**, not in linear space. Several bright lights on one object look different from a PC.
 - **Emission** of materials with a lightmap is ignored. Make glowing parts unshaded.
+
+
+## Reflections
+
+`ReflectionProbe` works, with box projection, `max_distance`, the masks, ambient modes and both update modes. What a
+material shows of it depends on `metallic`, `roughness` and `metallic_specular`, as on a PC.
+
+- **How:** the probe draws its six sides, one per frame, into a 128x128 picture of all directions (43 KiB with its blurred
+  versions). For each vertex of a reflecting surface, the CPU calculates which part of it is mirrored, and the GE blends
+  that over the surface. This costs time for each vertex, so use simple meshes for mirrors. Flat ones need some vertices
+  too, about one per half meter, as the picture is stretched between them.
+- **Only shiny materials reflect:** `metallic` of 0.05 or more, or `roughness` of 0.6 or less. The default material does
+  not, so it costs nothing. Unshaded materials never do.
+- **`UPDATE_ONCE`** probes are finished six frames after they appear, or after they are moved. `UPDATE_ALWAYS` draws an
+  additional 128x128 view of the scene in every frame. Use the cull mask to leave out what moves, or what is too small to matter.
+- **Without a probe**, metal is black, as on a PC without a sky.
+- Only the smallest probe around the middle of an object is used, they are not blended. There are no screen space or planar reflections,
+  and highlights of lights are not drawn.
+
+## Loading
+
+- **The start:** the PCK is read into memory by a thread of its own, from the very beginning. Most of the start is work for
+  the CPU (compiling scripts, above all), so the two overlap. This needs the size of the PCK and 24 MiB of free memory, and is
+  skipped on a PSP-1000. The memory is given back when the game runs out of it. Meanwhile a turning circle shows that the console
+  has not stopped.
+- **While playing:** there are no loading threads, but a scene can be loaded one resource per frame. See
+  [`loader.gd`](garden/scripts/loader.gd), and `_preload()` in [`main.gd`](garden/scripts/main.gd): the garden loads all other areas during about the first
+  minute, with pauses between the files. The engine keeps them in memory, see below.
+- **Meshes** are converted for the GE when a node first uses them. The loader does this right away with a temporary
+  `MeshInstance3D`, or all of them would be converted together when the area appears.
 
 ## Lightmaps
 

@@ -9,6 +9,7 @@ const COINS := 6
 const GUN_AT := Vector3(2.8, 0, 5.0) # The water gun of the splash park.
 const PLAYER_BUILD := 0.13 # What one hand adds to a building.
 const LOW_MEMORY := 4 * 1024 * 1024 # Not enough for two areas at once, as on a PSP-1000.
+const PRELOAD_MEMORY := 12 * 1024 * 1024
 
 var mode := Mode.TRAVEL
 var area: GardenArea
@@ -22,6 +23,10 @@ var ball: Node3D
 var last_trip := {} # How the last one went, for the curious.
 
 var _camera := Camera3D.new()
+var _camera_reach := 1.0 # Of the usual distance.
+var _preloader: GardenLoader
+var _preload_next: Array[String] = ["park", "meadow", "shop", "night", "isle"]
+var _preload_timer := 3.0 # Seconds.
 var _camera_yaw := 0.0
 var _camera_at := Vector3.ZERO
 var _shake := Vector3.ZERO
@@ -93,9 +98,36 @@ func _notification(what: int) -> void:
 #region Trips
 
 
+## Loads the other areas bit by bit while nothing else happens, so that the first trip is as quick as the next.
+## The engine keeps them as long as there is memory. A PSP-1000 has none to spare.
+func _preload(delta: float) -> void:
+	_preload_timer -= delta
+	if _preload_timer > 0.0:
+		return
+	_preload_timer = 0.25
+	if not _preloader:
+		if _preload_next.is_empty():
+			_preload_timer = 1e9
+			return
+		var next: String = _preload_next.pop_front()
+		if next == Game.area:
+			return
+		_preloader = GardenLoader.new("res://areas/%s.tscn" % next)
+	if OS.get_memory_info().available < PRELOAD_MEMORY:
+		_preloader = null
+		_preload_next.clear()
+		return
+	var start := Time.get_ticks_usec()
+	if _preloader.step() or _preloader.failed:
+		_preloader = null
+	# After something large, the game gets some time without hitches.
+	_preload_timer += (Time.get_ticks_usec() - start) / 1e6 * 8.0
+
+
 ## Teleports the player, and the pet in their arms, to another area.
 func travel(to: String) -> void:
 	mode = Mode.TRAVEL
+	_preloader = null
 	hud.hint = ""
 	var started := Time.get_ticks_msec()
 	Game.save_game()
@@ -301,6 +333,7 @@ func _process(delta: float) -> void:
 		return
 	if mode == Mode.PLAY:
 		_play(delta)
+		_preload(delta)
 	elif mode == Mode.MENU:
 		player.move(Vector2.ZERO, _camera_yaw, delta)
 	elif mode == Mode.GUN:
@@ -1097,6 +1130,19 @@ func _follow(delta: float, now := false) -> void:
 			_camera_yaw = lerp_angle(_camera_yaw, atan2(side.x, side.z) + (PI / 2 if sin(_camera_yaw - atan2(side.x, side.z)) > 0.0 else -PI / 2), minf(delta * 5.0, 1.0))
 	_camera_at = focus if now else _camera_at.lerp(focus, minf(delta * 8.0, 1.0))
 	var at := _camera_at + Vector3(sin(_camera_yaw), 0, cos(_camera_yaw)) * distance + Vector3.UP * (height - 0.75)
+	# Comes closer rather than looking from inside of a tree.
+	var back := at - _camera_at
+	var length := back.length()
+	var wanted := 1.0
+	for i in range(0, area.crowns.size(), 4):
+		var crown := Vector3(area.crowns[i], area.crowns[i + 1], area.crowns[i + 2])
+		var reach := area.crowns[i + 3] + 0.3
+		if at.distance_squared_to(crown) < reach * reach:
+			var along := (crown - _camera_at).dot(back) / length
+			var side := (crown - _camera_at).length_squared() - along * along
+			wanted = minf(wanted, maxf((along - sqrt(maxf(reach * reach - side, 0.0))) / length, 0.3))
+	_camera_reach = wanted if now else move_toward(_camera_reach, wanted, delta * 3.0)
+	at = _camera_at + back * _camera_reach
 	at.y = maxf(at.y, area.height_at(at) + 0.5)
 	if small:
 		var flat := Vector2(at.x, at.z).limit_length(5.2)

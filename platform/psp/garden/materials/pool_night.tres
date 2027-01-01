@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bkly7hx020efy"]
+
+[ext_resource type="Texture2D" uid="uid://chldklk6es5p3" path="res://textures/water_night.png" id="1_q7o8r"]
+
+[resource]
+resource_name = "pool_night"
+transparency = 1
+diffuse_mode = 1
+albedo_texture = ExtResource("1_q7o8r")
+metallic_specular = 0.9
+roughness = 0.05
