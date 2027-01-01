@@ -1,0 +1,22 @@
+config_version=5
+
+[application]
+
+config/name="speed"
+run/main_scene="res://test.tscn"
+run/max_fps=0
+
+[display]
+
+window/size/viewport_width=480
+window/size/viewport_height=272
+window/vsync/vsync_mode=0
+
+[audio]
+
+driver/mix_rate=22050
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.15, 0.15, 0.2, 1)

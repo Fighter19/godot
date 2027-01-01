@@ -1,0 +1,107 @@
+[gd_scene format=3 uid="uid://5vciq8an27aj"]
+
+[ext_resource type="Script" uid="uid://bljovteqh32m6" path="res://test.gd" id="1_4o3f6"]
+[ext_resource type="Texture2D" uid="uid://2msq6ghrj52c" path="res://tiles_blue.png" id="2_v5vuv"]
+[ext_resource type="LightmapGIData" uid="uid://4tus42jddjtg" path="res://room.lmbake" id="3_ka7wq"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_x5k2b"]
+albedo_texture = ExtResource("2_v5vuv")
+uv1_scale = Vector3(6, 4, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_8cv3p"]
+lightmap_size_hint = Vector2i(64, 38)
+material = SubResource("StandardMaterial3D_x5k2b")
+add_uv2 = true
+size = Vector3(6, 0.2, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_01y1d"]
+albedo_color = Color(0.95, 0.15, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_42v8c"]
+lightmap_size_hint = Vector2i(34, 76)
+material = SubResource("StandardMaterial3D_01y1d")
+add_uv2 = true
+size = Vector3(0.2, 4, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mb7s7"]
+albedo_color = Color(0.15, 0.8, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_xorjj"]
+lightmap_size_hint = Vector2i(34, 76)
+material = SubResource("StandardMaterial3D_mb7s7")
+add_uv2 = true
+size = Vector3(0.2, 4, 6)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xwbdb"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_voycu"]
+lightmap_size_hint = Vector2i(34, 76)
+material = SubResource("StandardMaterial3D_xwbdb")
+add_uv2 = true
+size = Vector3(6, 4, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6tcb1"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_0f4jx"]
+lightmap_size_hint = Vector2i(16, 34)
+material = SubResource("StandardMaterial3D_6tcb1")
+add_uv2 = true
+size = Vector3(1.3, 2.2, 1.3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_i0wn2"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_l46xq"]
+lightmap_size_hint = Vector2i(16, 24)
+material = SubResource("StandardMaterial3D_i0wn2")
+add_uv2 = true
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="SphereMesh" id="SphereMesh_v7lnt"]
+
+[node name="Room" type="Node3D" unique_id=14612018]
+script = ExtResource("1_4o3f6")
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=786010204]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("BoxMesh_8cv3p")
+
+[node name="WallLeft" type="MeshInstance3D" parent="." unique_id=1579593709]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 2, 0)
+mesh = SubResource("BoxMesh_42v8c")
+
+[node name="WallRight" type="MeshInstance3D" parent="." unique_id=1897973897]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2, 0)
+mesh = SubResource("BoxMesh_xorjj")
+
+[node name="WallBack" type="MeshInstance3D" parent="." unique_id=694424806]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3)
+mesh = SubResource("BoxMesh_voycu")
+
+[node name="BoxTall" type="MeshInstance3D" parent="." unique_id=591587419]
+transform = Transform3D(0.9393727, 0, 0.3428978, 0, 1, 0, -0.3428978, 0, 0.9393727, -1.1, 1.1, -1.2)
+mesh = SubResource("BoxMesh_0f4jx")
+
+[node name="BoxLow" type="MeshInstance3D" parent="." unique_id=893146206]
+transform = Transform3D(0.9553365, 0, -0.29552022, 0, 1, 0, 0.29552022, 0, 0.9553365, 1.2, 0.6, 0.3)
+mesh = SubResource("BoxMesh_l46xq")
+
+[node name="Lamp" type="OmniLight3D" parent="." unique_id=1821128828]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 3.3, 0.2)
+light_energy = 2.2
+light_size = 0.4
+light_bake_mode = 1
+shadow_enabled = true
+omni_range = 9.0
+
+[node name="Ball" type="MeshInstance3D" parent="." unique_id=290848683]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.5, 1.2)
+gi_mode = 2
+mesh = SubResource("SphereMesh_v7lnt")
+
+[node name="LightmapGI" type="LightmapGI" parent="." unique_id=375641931]
+texel_scale = 0.5
+environment_mode = 0
+light_data = ExtResource("3_ka7wq")

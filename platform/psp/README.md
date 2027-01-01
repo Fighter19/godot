@@ -5,6 +5,9 @@ a 2D port: the renderer draws canvas items with the PSP's Graphics Engine (GE) a
 3D is compiled out of the default template. [3D games on the PSP](README_3D.md) describes the one with a 3D
 renderer, lightmaps and a cache for assets, and [`garden/`](garden/README.md) is a small game made with it.
 
+**To do this port again**, for another version of Godot or from nothing, read the [porting guide](porting_guide/README.md). It has
+all changes as code, test projects and pictures.
+
 - [What works](#what-works)
 - [Building the template](#building-the-template)
 - [Making a game](#making-a-game)
@@ -400,8 +403,9 @@ ppsspp-headless --graphics=software --memstick=ms --timeout-emulated=10 --press=
 
 ## Testing status
 
-**Nothing here ran on a real PSP yet.** Everything was tested with PPSSPP (headless, software
-renderer), which does not show some errors a console has, see the points marked **HW**.
+**On a real PSP, only the 3D example game was played so far.** It loads and is playable, slower than in the
+emulator. Everything below was tested with PPSSPP (headless, software renderer), which does not show some errors a
+console has, see the points marked **HW**. The [tests](porting_guide/tests/README.md) can be repeated, also on a console.
 
 Tested in the emulator:
 
@@ -418,10 +422,9 @@ Tested in the emulator:
 - Creating every node and resource class of both profiles, drawing all controls and sending them input.
 - `softfp_psp.cpp`, against the FPU of a PC (`tests/softfp_test.cpp`).
 
-Not tested:
+Not tested on a console:
 
-- **Loading on a console.** The EBOOT is an 11 MiB PRX, far larger than usual homebrew. Try this
-  first, with the sample. If the loader refuses it, reduce the code size.
+- The 2D template, and a PSP-1000.
 - Files after suspending, exiting with the HOME menu, the analog nub.
 - The speed on hardware. PPSSPP does not simulate cache misses, slow memory or the time the GE
   needs, so a console is slower than the table above.

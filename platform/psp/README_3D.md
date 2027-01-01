@@ -155,7 +155,7 @@ teleporter meanwhile, and the longest it stands still is the largest single file
 
 ## Testing status
 
-All of this was tested in PPSSPP only, not on a console:
+The garden was played on a real PSP: it loads and is playable, slower than in the emulator. These were tested in PPSSPP only:
 
 - The garden played by a script through all areas, with the memory of a PSP-1000 and of later models, 15 trips each.
 - The four baked areas and a page of 3D features, compared with pictures from a PC.
